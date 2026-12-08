@@ -1,0 +1,1766 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#000000">
+<title>多屏跑马灯 · 多手机联动</title>
+<script>
+/* 依赖按 CDN 顺序串行加载；任一成功即可，全部失败才报错。
+   注意：不能依赖 <script onerror> 改 src 的兜底——那样内联脚本会先于兜底库执行。 */
+window.__loadScript = function (urls, timeoutMs) {
+  timeoutMs = timeoutMs || 8000;
+  return new Promise(function (resolve, reject) {
+    var i = 0;
+    function tryNext() {
+      if (i >= urls.length) { reject(new Error('all cdn failed')); return; }
+      var url = urls[i++];
+      var done = false;
+      var s = document.createElement('script');
+      var timer = setTimeout(function () {
+        if (done) return;
+        done = true;
+        s.remove();
+        tryNext();
+      }, timeoutMs);
+      s.async = true;
+      s.src = url;
+      s.onload = function () {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        resolve(url);
+      };
+      s.onerror = function () {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        s.remove();
+        tryNext();
+      };
+      document.head.appendChild(s);
+    }
+    tryNext();
+  });
+};
+</script>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; padding: 0; height: 100%; }
+  body {
+    background: #000; color: #e8e8ea; overflow: hidden;
+    font: 15px/1.5 system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+    overscroll-behavior: none; user-select: none; -webkit-user-select: none;
+    touch-action: manipulation;
+  }
+  input, textarea, select { user-select: auto; -webkit-user-select: auto; }
+  [hidden] { display: none !important; }
+
+  /* ---------- 显示屏舞台 ---------- */
+  #stage { position: fixed; inset: 0; overflow: hidden; background: #000; }
+  #ch0, #ch1 {
+    position: absolute; left: 0; top: 0; width: 100%; height: 100%;
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 900; line-height: 1; will-change: transform, opacity; white-space: nowrap;
+  }
+  #stageHint {
+    position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+    color: #5b6068; font-size: 15px; letter-spacing: 1px; pointer-events: none;
+  }
+  #dispStatus {
+    position: fixed; left: 10px; bottom: calc(10px + env(safe-area-inset-bottom));
+    font-size: 12px; color: #9aa0a6; background: rgba(20,20,24,.55);
+    padding: 3px 10px; border-radius: 999px; z-index: 30;
+    backdrop-filter: blur(4px); transition: opacity .6s; max-width: 78vw;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  body.idle #dispStatus, body.idle #dispGear { opacity: 0; }
+
+  /* ---------- 本屏设置 ---------- */
+  #dispGear {
+    position: fixed; right: 12px; bottom: calc(48px + env(safe-area-inset-bottom)); z-index: 35;
+    width: 42px; height: 42px; border-radius: 50%; border: 1px solid #2c3040;
+    background: rgba(23,26,36,.85); color: #fff; font-size: 18px;
+    cursor: pointer; transition: opacity .6s;
+  }
+  #dispPanel {
+    position: fixed; inset: 0; z-index: 60;
+    display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.68);
+    padding: 16px;
+  }
+  #dispPanel .box {
+    background: #12141c; border: 1px solid #23262f; border-radius: 16px;
+    padding: 18px; width: min(92vw, 400px); max-height: 88vh; overflow-y: auto;
+  }
+  #dispPanel h3 { margin: 0 0 10px; font-size: 15px; color: #fff; }
+  .sublabel { font-size: 12px; color: #8b909a; margin: 6px 0 8px; }
+  .slotGrid { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+  .slotBtn {
+    min-width: 44px; height: 44px; border-radius: 10px; border: 1px solid #2a2e39;
+    background: #0e1015; color: #fff; font-size: 17px; cursor: pointer;
+  }
+  .slotBtn.cur { background: #2b5dd7; border-color: #2b5dd7; font-weight: 700; }
+  .twkRow { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
+  .twkRow .btn { padding: 9px 14px; font-size: 16px; }
+  #twkVal { min-width: 86px; text-align: center; color: #c7cad1; font-size: 14px; }
+  .hint { color: #8b909a; font-size: 12px; line-height: 1.7; margin: 8px 0 12px; }
+
+  /* ---------- 角色选择页 ---------- */
+  #choose {
+    position: fixed; inset: 0; z-index: 50; padding: 24px; text-align: center;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+    background: radial-gradient(120% 120% at 50% 0%, #16181f 0%, #000 70%);
+  }
+  #choose h1 { font-size: 26px; margin: 0; letter-spacing: 4px; }
+  #choose .sub { color: #9aa0a6; margin: 0; font-size: 13px; line-height: 1.8; }
+  .roleBtns { display: flex; gap: 14px; margin-top: 12px; flex-wrap: wrap; justify-content: center; }
+  .roleBtn {
+    appearance: none; border: 1px solid #2c2f3a; background: #12141c; color: #fff;
+    font-size: 17px; padding: 16px 20px; border-radius: 16px; min-width: 142px; cursor: pointer;
+  }
+  .roleBtn small { display: block; color: #9aa0a6; font-size: 12px; margin-top: 6px; font-weight: 400; }
+  #joinRow { display: flex; gap: 8px; margin-top: 4px; }
+  #roomInput {
+    width: 168px; background: #0e1015; border: 1px solid #2a2e39; color: #fff;
+    border-radius: 10px; padding: 10px; font-size: 19px; text-align: center;
+    letter-spacing: 4px;
+  }
+  #netLine { color: #6b7078; font-size: 12px; min-height: 18px; }
+
+  /* ---------- 主控面板 ---------- */
+  #ctrlUI {
+    position: fixed; inset: 0; z-index: 20; overflow-y: auto; -webkit-overflow-scrolling: touch;
+    background: #0b0c10; padding: 16px 16px calc(28px + env(safe-area-inset-bottom));
+  }
+  #ctrlUI.asOverlay { background: rgba(8,9,12,.95); }
+  .card { background: #12141c; border: 1px solid #23262f; border-radius: 14px; padding: 14px; margin-bottom: 12px; }
+  .card h3 { margin: 0 0 10px; font-size: 13px; color: #9aa0a6; font-weight: 600; letter-spacing: 1px; }
+  .row { display: flex; align-items: center; gap: 10px; margin: 10px 0 4px; flex-wrap: wrap; }
+  .row label { color: #c7cad1; font-size: 14px; }
+  .val { color: #9aa0a6; font-size: 13px; min-width: 74px; text-align: right; }
+  input[type=text] {
+    width: 100%; background: #0e1015; border: 1px solid #2a2e39; color: #fff;
+    border-radius: 10px; padding: 12px; font-size: 17px;
+  }
+  input[type=range] { flex: 1; min-width: 120px; accent-color: #4f8cff; }
+  select { background: #0e1015; color: #fff; border: 1px solid #2a2e39; border-radius: 10px; padding: 8px 10px; font-size: 14px; }
+  input[type=color] { width: 36px; height: 32px; border: none; background: none; padding: 0; }
+  input[type=checkbox] { width: 18px; height: 18px; accent-color: #4f8cff; }
+  .btn {
+    appearance: none; border: 1px solid #2c3040; background: #171a24; color: #fff;
+    border-radius: 12px; padding: 12px 16px; font-size: 15px; cursor: pointer;
+  }
+  .btn.primary { background: #2b5dd7; border-color: #2b5dd7; font-weight: 600; }
+  .btn.ghost { background: transparent; }
+  .btnRow { display: flex; gap: 10px; }
+  .btnRow .btn { flex: 1; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .chip { border: 1px solid #2a2e39; background: #0e1015; color: #cfd3da; font-size: 12px; padding: 6px 12px; border-radius: 999px; cursor: pointer; }
+  .chip.on { border-color: #4f8cff; box-shadow: 0 0 0 1px #4f8cff inset; }
+  .chip .sw { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+  #devList { font-size: 13px; color: #c7cad1; }
+  .dev { display: flex; align-items: center; gap: 8px; padding: 5px 2px; }
+  .dev.self { color: #ffd21f; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #2ecc71; box-shadow: 0 0 6px #2ecc71; flex: none; }
+  .dev .mv { margin-left: auto; display: flex; gap: 6px; }
+  .dev .mv button {
+    width: 32px; height: 26px; border-radius: 8px; border: 1px solid #2a2e39;
+    background: #0e1015; color: #cfd3da; font-size: 13px; cursor: pointer;
+  }
+  #devEmpty { color: #6b7078; padding: 4px 0; }
+  #preview { display: flex; gap: 4px; margin-top: 2px; }
+  .pcell {
+    position: relative; flex: 1; aspect-ratio: 3 / 4; background: #000;
+    border: 1px solid #23262f; border-radius: 6px; overflow: hidden;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .pcell span {
+    position: absolute; left: 0; top: 0; width: 100%; height: 100%;
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 900; will-change: transform, opacity; white-space: nowrap;
+  }
+  #roomBox { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  #roomCode { font-size: 30px; font-weight: 800; letter-spacing: 6px; color: #ffd21f; font-variant-numeric: tabular-nums; }
+  #linkBox { font-size: 12.5px; color: #9aa0a6; word-break: break-all; margin-top: 10px; line-height: 1.6; }
+  #qrBox { text-align: center; margin-top: 10px; min-height: 8px; }
+  #qrBox img, #qrBox canvas { width: 124px; height: 124px; image-rendering: pixelated; background: #fff; padding: 6px; border-radius: 8px; }
+  #ctrlUI details { color: #9aa0a6; font-size: 12.5px; }
+  #ctrlUI details ul { padding-left: 18px; margin: 8px 0 0; }
+  #ctrlUI details li { margin: 4px 0; }
+  #netDot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #888; margin-right: 6px; vertical-align: 0; }
+  #netDot.ok { background: #2ecc71; box-shadow: 0 0 6px #2ecc71; }
+  #netDot.bad { background: #ff6b6b; box-shadow: 0 0 6px #ff6b6b; }
+  #clashBanner {
+    display: none; margin-bottom: 12px; padding: 10px 12px; border-radius: 12px;
+    background: #3a2110; border: 1px solid #7a4a12; color: #ffcf8a; font-size: 13px;
+  }
+  #gearBtn {
+    position: fixed; right: 14px; bottom: calc(14px + env(safe-area-inset-bottom)); z-index: 40;
+    width: 44px; height: 44px; border-radius: 50%; border: 1px solid #2c3040;
+    background: rgba(23,26,36,.9); color: #fff; font-size: 20px; display: none; cursor: pointer;
+  }
+  #toast {
+    position: fixed; left: 50%; bottom: calc(90px + env(safe-area-inset-bottom)); z-index: 80;
+    transform: translateX(-50%) translateY(10px); background: rgba(30,34,46,.96);
+    border: 1px solid #333a4a; color: #fff; padding: 10px 16px; border-radius: 999px;
+    font-size: 13px; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s;
+    max-width: 86vw; text-align: center;
+  }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+
+  <!-- ========== 显示屏 ========== -->
+  <div id="stage" hidden>
+    <div id="ch0"></div>
+    <div id="ch1"></div>
+  </div>
+  <div id="stageHint" hidden></div>
+  <div id="dispStatus" hidden></div>
+  <button id="dispGear" hidden>⚙</button>
+
+  <div id="dispPanel" hidden>
+    <div class="box">
+      <h3>本屏设置</h3>
+      <div class="sublabel" id="roomLine"></div>
+      <div class="sublabel">屏号 —— 点数字即与该屏交换位置（两屏都不掉队）</div>
+      <div class="slotGrid" id="slotGrid"></div>
+      <div class="sublabel">时间微调 —— 只影响本屏，对齐后各屏完全合拍</div>
+      <div class="twkRow">
+        <button class="btn" id="twkMinus">−</button>
+        <span id="twkVal">0 ms</span>
+        <button class="btn" id="twkPlus">＋</button>
+        <button class="btn" id="twkReset">复位</button>
+      </div>
+      <div class="hint">本屏比邻屏「慢半拍」就按 ＋；「快半拍」就按 −。每档 50ms，最大 ±2000ms，自动保存。</div>
+      <div class="twkRow">
+        <button class="btn" id="slotToEnd">排到队尾</button>
+        <button class="btn" id="dispFull">全屏</button>
+        <button class="btn ghost" id="dispClose" style="margin-left:auto;">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========== 角色选择 ========== -->
+  <div id="choose">
+    <h1>多屏跑马灯</h1>
+    <p class="sub">几台手机拼成一块大屏，一起滚动一句话<br>无需电脑 · 各手机联网即可（不必同一 Wi-Fi）</p>
+    <div class="roleBtns">
+      <button class="roleBtn" id="btnCtrl">主控<small>创建房间 · 控制播放</small></button>
+      <button class="roleBtn" id="btnDisp">显示屏<small>显示其中一个字</small></button>
+    </div>
+    <div id="joinRow" hidden>
+      <input id="roomInput" maxlength="6" inputmode="numeric" placeholder="房间号" autocomplete="off">
+      <button class="btn primary" id="btnJoin">加入</button>
+    </div>
+    <div id="netLine">选择身份后开始 · 无需安装</div>
+  </div>
+
+  <!-- ========== 主控面板 ========== -->
+  <div id="ctrlUI" hidden>
+    <div id="clashBanner">
+      检测到另一台手机也在用这个房间号做主控，两边会互相覆盖。请换一个房间号（刷新主控页即可）。
+    </div>
+
+    <div class="card">
+      <h3><span id="netDot"></span><span id="netText">尚未连接</span></h3>
+      <div id="roomBox">
+        <span id="roomCode">------</span>
+        <span style="color:#6b7078;font-size:12px;">其他手机输入此号或扫码加入</span>
+      </div>
+      <div id="linkBox"></div>
+      <div id="qrBox"></div>
+      <div class="row" style="margin-top:12px;">
+        <button class="btn ghost" id="copyBtn">复制加入链接</button>
+        <button class="btn ghost" id="endBtn" style="margin-left:auto;color:#ff8b8b;border-color:#4a2a2a;">结束房间</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>文字（所有屏幕一起滚动）</h3>
+      <input type="text" id="txt" maxlength="200" placeholder="输入要滚动的话…" autocomplete="off" enterkeyhint="done">
+    </div>
+
+    <div class="card">
+      <h3>播放</h3>
+      <div class="btnRow">
+        <button class="btn primary" id="playBtn">暂停</button>
+        <button class="btn" id="restartBtn">从头开始</button>
+      </div>
+      <div class="row">
+        <label>速度</label>
+        <input type="range" id="speed" min="120" max="2000" step="10" value="600">
+        <span class="val" id="speedVal">1.7 字/秒</span>
+      </div>
+      <div class="row">
+        <label>显示方式</label>
+        <select id="trSel">
+          <option value="slide">滑动（跑马灯）</option>
+          <option value="fade">淡入淡出（每次一个整字）</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>字体样式（所有手机统一）</h3>
+      <div class="row">
+        <label>风格</label>
+        <select id="fontSel">
+          <option value="hei-b">黑体 · 粗</option>
+          <option value="hei-t">黑体 · 细</option>
+          <option value="song">宋体 · 粗</option>
+          <option value="kai">楷体</option>
+          <option value="mono">等宽 · LED</option>
+        </select>
+      </div>
+      <div class="row">
+        <label>字号</label>
+        <input type="range" id="scale" min="30" max="95" step="1" value="62">
+        <span class="val" id="scaleVal">62%</span>
+      </div>
+      <div class="chips" id="themes">
+        <button class="chip" data-fg="#ffffff" data-bg="#000000" data-glow="0"><span class="sw" style="background:#fff"></span>黑白</button>
+        <button class="chip" data-fg="#ff2d2d" data-bg="#000000" data-glow="1"><span class="sw" style="background:#ff2d2d"></span>红LED</button>
+        <button class="chip" data-fg="#ffd21f" data-bg="#000000" data-glow="1"><span class="sw" style="background:#ffd21f"></span>黄灯</button>
+        <button class="chip" data-fg="#37ff8b" data-bg="#001508" data-glow="1"><span class="sw" style="background:#37ff8b"></span>绿端子</button>
+        <button class="chip" data-fg="#7df9ff" data-bg="#050014" data-glow="1"><span class="sw" style="background:#7df9ff"></span>霓虹</button>
+        <button class="chip" data-fg="#111111" data-bg="#ffffff" data-glow="0"><span class="sw" style="background:#111"></span>白纸</button>
+      </div>
+      <div class="row">
+        <label>文字色</label><input type="color" id="fg" value="#ffffff">
+        <label>背景色</label><input type="color" id="bg" value="#000000">
+        <label style="display:flex;align-items:center;gap:6px;"><input type="checkbox" id="glow" checked> 光晕</label>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>屏幕队列（第 1 屏在最左）</h3>
+      <div id="devList"><div id="devEmpty">还没有屏幕加入…</div></div>
+      <div class="row">
+        <button class="btn" id="reslotBtn">重新排队</button>
+        <label style="display:flex;align-items:center;gap:6px;margin-left:auto;">
+          <input type="checkbox" id="ctrlAlso">本机也显示
+        </label>
+        <button class="btn ghost" id="hidePanelBtn" hidden>收起面板</button>
+      </div>
+      <div class="hint" style="margin-bottom:0;">「重新排队」后，各屏需按物理顺序各点一下屏幕重新入列。</div>
+    </div>
+
+    <div class="card">
+      <h3>实时预览（第 1～8 屏当前画面）</h3>
+      <div id="preview"></div>
+    </div>
+
+    <div class="card">
+      <h3>其他手机如何加入</h3>
+      <details open>
+        <ul style="padding-left:18px;margin:0;color:#9aa0a6;font-size:12.5px;">
+          <li>其他手机打开本页网址或扫码，自动进入本房间的最末尾。</li>
+          <li>不要求同一 Wi-Fi，用流量也行，只要能上网。</li>
+          <li>主控手机请保持亮屏；主控锁屏后各屏仍继续滚动，只是改字暂停生效。</li>
+          <li>顺序调整：屏上 ⚙ 自选屏号，或在此用 ↑↓ 微调。</li>
+          <li>个别屏慢半拍：该屏 ⚙ 里用时间微调对齐。</li>
+        </ul>
+      </details>
+    </div>
+  </div>
+
+  <button id="gearBtn">⚙</button>
+  <div id="toast"></div>
+
+<script>
+(() => {
+'use strict';
+
+/* =========================================================
+   0. 工具
+   ========================================================= */
+const $ = (id) => document.getElementById(id);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const now = () => Date.now();
+const rnd = (n) => Math.random().toString(36).slice(2, 2 + n);
+
+const els = {};
+['stage', 'ch0', 'ch1', 'stageHint', 'dispStatus', 'dispGear', 'dispPanel', 'roomLine',
+ 'slotGrid', 'twkVal', 'twkMinus', 'twkPlus', 'twkReset', 'slotToEnd', 'dispFull', 'dispClose',
+ 'choose', 'btnCtrl', 'btnDisp', 'joinRow', 'roomInput', 'btnJoin', 'netLine',
+ 'ctrlUI', 'netDot', 'netText', 'roomCode', 'linkBox', 'qrBox', 'copyBtn', 'endBtn',
+ 'txt', 'playBtn', 'restartBtn', 'speed', 'speedVal', 'trSel', 'fontSel', 'scale', 'scaleVal',
+ 'themes', 'fg', 'bg', 'glow', 'devList', 'reslotBtn', 'ctrlAlso', 'preview', 'gearBtn',
+ 'hidePanelBtn', 'clashBanner', 'toast'].forEach((id) => { els[id] = $(id); });
+
+const FONTS = {
+  'hei-b': { f: '"PingFang SC","Microsoft YaHei","Noto Sans SC","Source Han Sans SC",system-ui,sans-serif', w: 900 },
+  'hei-t': { f: '"PingFang SC","Microsoft YaHei","Noto Sans SC","Source Han Sans SC",system-ui,sans-serif', w: 300 },
+  'song':  { f: '"Noto Serif SC","Source Han Serif SC","Songti SC",STSong,"SimSun",serif', w: 900 },
+  'kai':   { f: '"Kaiti SC",STKaiti,KaiTi,"DFKai-SB",serif', w: 700 },
+  'mono':  { f: 'ui-monospace,"SF Mono","Cascadia Mono",Consolas,"Courier New",monospace', w: 800 },
+};
+const HEX_RE = /^#[0-9a-fA-F]{6}$/;
+const TRS = ['slide', 'fade'];
+const MQTT_CDNS = [
+  'https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js',
+  'https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js',
+  'https://cdnjs.cloudflare.com/ajax/libs/mqtt/5.10.1/mqtt.min.js',
+];
+const QR_CDNS = [
+  'https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js',
+  'https://unpkg.com/qrcode@1.5.3/build/qrcode.min.js',
+  'https://cdn.bootcdn.net/ajax/libs/qrcodejs/1.0.0/qrcode.min.js',
+  'https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js',
+];
+
+let toastTimer = null;
+function toast(msg) {
+  els.toast.textContent = msg;
+  els.toast.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => els.toast.classList.remove('show'), 2000);
+}
+
+/* =========================================================
+   1. 身份 / 路由
+   ========================================================= */
+const qs = new URLSearchParams(location.search);
+const cleanRoom = (v) => String(v == null ? '' : v).replace(/\D/g, '').slice(0, 6);
+const cleanId = (v) => String(v == null ? '' : v).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 48);
+
+let mode = (qs.get('mode') === 'ctrl' || qs.get('mode') === 'disp') ? qs.get('mode') : null;
+let room = cleanRoom(qs.get('room'));
+if (mode === 'disp' && room.length < 4) { mode = null; room = ''; }   // 链接不完整则回首页
+
+let myId = cleanId(qs.get('did'));
+if (!myId) { try { myId = cleanId(localStorage.getItem('led_id')); } catch (e) {} }
+if (!myId) {
+  myId = 'd' + now().toString(36) + rnd(5);
+  try { localStorage.setItem('led_id', myId); } catch (e) {}
+}
+
+/* 主控会话号：每次打开主控页都是新会话，用来让各屏识别「主控重启」 */
+const SID = 's' + now().toString(36) + rnd(4);
+
+function enterRoom(r, m) {
+  const u = new URL(location.href);
+  u.search = '';
+  u.searchParams.set('mode', m);
+  u.searchParams.set('room', r);
+  if (qs.get('did')) u.searchParams.set('did', myId);   // 仅测试期显式指定时保留
+  location.replace(u.pathname + '?' + u.searchParams.toString());
+}
+
+/* 上次用过的房间号：同一台手机重开主控时继续用，内容与样式也能接着来 */
+function lastRoom() {
+  try { return cleanRoom(localStorage.getItem('led_last_room')); } catch (e) { return ''; }
+}
+function rememberRoom(r) {
+  try { localStorage.setItem('led_last_room', r); } catch (e) {}
+}
+function forgetRoom() {
+  try { localStorage.removeItem('led_last_room'); } catch (e) {}
+}
+
+/* 本屏时间微调（只影响本机渲染，本机记忆） */
+const TWEAK_KEY = 'led_tweak_' + myId;
+let tweakMs = 0;
+try { tweakMs = clamp(parseInt(localStorage.getItem(TWEAK_KEY) || '0', 10) || 0, -2000, 2000); } catch (e) {}
+function setTweak(v) {
+  tweakMs = clamp(Math.round(v / 50) * 50, -2000, 2000);
+  try { localStorage.setItem(TWEAK_KEY, String(tweakMs)); } catch (e) {}
+  reflectTweak();
+}
+function reflectTweak() {
+  els.twkVal.textContent = (tweakMs > 0 ? '+' : '') + tweakMs + ' ms';
+}
+
+/* =========================================================
+   2. 时钟：主控是唯一时间源，显示屏用最小 RTT 样本估算偏移
+   ========================================================= */
+let clockOffset = 0;
+let bestRtt = 0;
+let clockReady = false;
+let samples = [];
+const pendingPings = new Map();   // sentAt -> sentAt（以 t 精确回配，避免乱序错配）
+
+function serverNow() { return Date.now() + (mode === 'disp' ? clockOffset : 0); }
+
+function notePong(echo, mt) {
+  const sentAt = pendingPings.get(echo);
+  if (!sentAt) return;
+  pendingPings.delete(echo);
+  const recvAt = now();
+  const rtt = recvAt - sentAt;
+  if (rtt <= 0 || rtt > 5000) return;
+  samples.push({ rtt: rtt, off: mt - (sentAt + recvAt) / 2 });
+  if (samples.length > 8) samples.shift();
+  let best = samples[0];
+  for (const s of samples) if (s.rtt < best.rtt) best = s;
+  clockOffset = best.off;
+  bestRtt = best.rtt;
+  clockReady = true;
+  updateStatusPill();
+}
+
+async function syncClock() {
+  if (mode !== 'disp' || !netReady) return;
+  samples = [];
+  for (let i = 0; i < 3; i++) {
+    if (!netReady) return;
+    const t = now();
+    if (pendingPings.size > 12) pendingPings.delete(pendingPings.keys().next().value);
+    pendingPings.set(t, t);
+    uplink({ v: 2, type: 'ping', id: myId, t: t });
+    await sleep(160);
+  }
+  await sleep(700);
+}
+
+/* 唯一进度源：先由状态算出目标值，再用单调平滑收敛（绝不倒退切字） */
+const shown = { key: '', ms: 0, at: 0 };
+
+function targetElapsed() {
+  if (mode === 'ctrl') {
+    return MST.playing ? MST.pausedElapsed + (Date.now() - MST.t0) : MST.pausedElapsed;
+  }
+  if (!S) return 0;
+  const base = S.playing ? S.pausedElapsed + (serverNow() - S.t0) : S.pausedElapsed;
+  return base + tweakMs;
+}
+
+function elapsedNow() {
+  const key = mode === 'ctrl'
+    ? (SID + '|' + MST.t0 + '|' + MST.pausedElapsed + '|' + (MST.playing ? 1 : 0))
+    : (S ? (S.sid + '|' + S.t0 + '|' + S.pausedElapsed + '|' + (S.playing ? 1 : 0)) : '');
+  const t = performance.now();
+  const target = targetElapsed();
+  if (key !== shown.key) {           // 首帧 / 重启 / 暂停 / 恢复：直接重锚
+    shown.key = key;
+    shown.ms = target;
+    shown.at = t;
+    return shown.ms;
+  }
+  const dt = Math.max(0, Math.min(500, t - shown.at));
+  shown.at = t;
+  const playing = mode === 'ctrl' ? MST.playing : (S ? S.playing : false);
+  if (playing) shown.ms += dt;
+  const diff = target - shown.ms;
+  if (Math.abs(diff) > 30) {
+    if (diff > 1200) {
+      shown.ms = target;             // 长时间挂起后恢复：直接对齐
+    } else if (diff < 0) {
+      // 只允许「略微减速」，不倒退（避免 floor 下标回跳）
+      shown.ms += Math.max(diff * 0.12, -dt * 0.8);
+    } else {
+      shown.ms += diff * 0.12;       // 略微加速追赶
+    }
+  }
+  return shown.ms;
+}
+
+/* =========================================================
+   3. 传输层：公共 MQTT（WSS），代理自动轮换
+   ========================================================= */
+const BROKERS = [
+  { url: 'wss://broker-cn.emqx.io:8084/mqtt',  name: 'EMQX 上海' },
+  { url: 'wss://broker.emqx.io:8084/mqtt',     name: 'EMQX 全球' },
+  { url: 'wss://broker.hivemq.com:8884/mqtt',  name: 'HiveMQ' },
+  { url: 'wss://test.mosquitto.org:8081',      name: 'Mosquitto' },
+];
+const TOPIC = {
+  state: () => 'ledscroll/v2/' + room + '/s',
+  up:    () => 'ledscroll/v2/' + room + '/u',
+  down:  () => 'ledscroll/v2/' + room + '/d',
+};
+
+let client = null;
+let netReady = false;
+let hadConnect = false;
+let brokerIdx = 0;
+let curBroker = '';
+let attemptSeq = 0;
+let currentAttempt = 0;
+let rotateTimer = null;
+let stateGraceUntil = 0;
+
+function setNetUI(ok, text) {
+  if (els.netDot) els.netDot.className = ok === true ? 'ok' : (ok === false && hadConnect ? 'bad' : '');
+  if (els.netText) els.netText.textContent = text;
+}
+
+function pub(topic, obj, retain) {
+  if (!client || !netReady) return false;
+  try {
+    client.publish(topic, obj === null || obj === undefined ? '' : JSON.stringify(obj),
+      { qos: 0, retain: !!retain });
+    return true;
+  } catch (e) { return false; }
+}
+function uplink(obj) { pub(TOPIC.up(), obj, false); }
+
+function connectTransport() {
+  if (!window.mqtt) { setNetUI(false, '网络组件加载失败，请检查网络后刷新'); return; }
+  if (!room) return;
+
+  const my = ++attemptSeq;
+  currentAttempt = my;
+  const cfg = BROKERS[brokerIdx % BROKERS.length];
+  curBroker = cfg.name;
+  setNetUI(null, '连接服务中…（' + cfg.name + '）');
+
+  let c = null;
+  try {
+    c = mqtt.connect(cfg.url, {
+      clientId: 'led2_' + myId.slice(-12) + '_' + rnd(4),
+      clean: true,
+      keepalive: 30,
+      reconnectPeriod: 3500,
+      connectTimeout: 8000,
+      protocolVersion: 4,
+    });
+  } catch (e) {
+    failover();
+    return;
+  }
+  client = c;
+
+  const firstTimer = setTimeout(failover, 9000);
+
+  function failover() {
+    if (currentAttempt !== my) return;
+    currentAttempt = 0;
+    clearTimeout(firstTimer);
+    try { c.end(true); } catch (e) {}
+    brokerIdx++;
+    setTimeout(() => { if (currentAttempt === 0) connectTransport(); }, 250);
+  }
+
+  c.on('connect', () => {
+    if (currentAttempt !== my) { try { c.end(true); } catch (e) {} return; }
+    clearTimeout(firstTimer);
+    hadConnect = true;
+    netReady = true;
+    setNetUI(true, '已连接 · ' + cfg.name);
+    subscribeAll();
+    clearTimeout(rotateTimer);
+    rotateTimer = setTimeout(() => {
+      if (!netReady) { currentAttempt = 0; try { c.end(true); } catch (e) {} brokerIdx++; connectTransport(); }
+    }, 25000);
+    onTransportReady();
+  });
+
+  c.on('close', () => {
+    if (currentAttempt !== my) return;
+    netReady = false;
+    if (hadConnect) {
+      setNetUI(false, '连接中断 · 正在重连…');
+      clearTimeout(rotateTimer);
+      rotateTimer = setTimeout(() => {
+        if (!netReady && currentAttempt === my) {
+          currentAttempt = 0;
+          try { c.end(true); } catch (e) {}
+          brokerIdx++;
+          connectTransport();
+        }
+      }, 20000);
+    }
+  });
+
+  c.on('error', () => { if (!hadConnect) failover(); });
+  c.on('message', onMessage);
+}
+
+function subscribeAll() {
+  if (!client || !room) return;
+  const list = mode === 'ctrl' ? [TOPIC.up(), TOPIC.state()] : [TOPIC.state(), TOPIC.down()];
+  stateGraceUntil = now() + 2500;   // 跳过订阅瞬间投递的旧 retain
+  try {
+    client.subscribe(list, { qos: 0 }, (err) => {
+      if (err) { toast('订阅失败，稍后自动重试'); return; }
+      onSubscribed();
+    });
+  } catch (e) {}
+}
+
+function onSubscribed() {
+  if (mode === 'ctrl') {
+    publishState();
+    startMasterLoops();
+    syncMasterView();
+  } else if (mode === 'disp') {
+    sendJoin();
+    syncClock();
+    updateStatusPill();
+  }
+}
+
+function onTransportReady() {
+  // 重连后主动补订阅（mqtt.js 通常也会自动恢复）
+  if (mode === 'ctrl') {
+    publishState();
+    startMasterLoops();
+  } else if (mode === 'disp') {
+    sendJoin();
+    syncClock();
+  }
+}
+
+/* 页面回前台 / 网络恢复时，如果连接已断，立即重建（后台标签页的重连定时器会被节流） */
+function reconnectNow() {
+  if (!mode || !room) return;
+  try { if (client) client.end(true); } catch (e) {}
+  netReady = false;
+  currentAttempt = 0;
+  clearTimeout(rotateTimer);
+  connectTransport();
+}
+addEventListener('online', () => { if (!netReady) reconnectNow(); });
+
+/* =========================================================
+   4. 主控：本地权威状态
+   ========================================================= */
+let MST = {
+  rev: 0,
+  text: '你好，世界！',
+  interval: 600,
+  playing: true,
+  t0: now(),
+  pausedElapsed: 0,
+  reslotSeq: 0,
+  style: { font: 'hei-b', scale: 0.62, fg: '#ffffff', bg: '#000000', glow: true, tr: 'slide' },
+  devices: new Map(),     // id -> { seen: ts }
+  orderHint: [],          // 上次的屏序：主控重启后各屏陆续回来时按它复位
+};
+const DEVICE_TTL = 20000;
+let masterLoopsOn = false;
+let saveTimer = null;
+
+const storeKey = () => 'led_mst_v2_' + room;
+
+function sanitizeStyle(s) {
+  if (!s || typeof s !== 'object') s = {};
+  return {
+    font: FONTS[s.font] ? s.font : 'hei-b',
+    scale: clamp(Number(s.scale) || 0.62, 0.3, 0.95),
+    fg: HEX_RE.test(s.fg) ? String(s.fg).toLowerCase() : '#ffffff',
+    bg: HEX_RE.test(s.bg) ? String(s.bg).toLowerCase() : '#000000',
+    glow: !!s.glow,
+    tr: TRS.indexOf(s.tr) >= 0 ? s.tr : 'slide',
+  };
+}
+
+function masterElapsed() {
+  return MST.playing ? MST.pausedElapsed + (Date.now() - MST.t0) : MST.pausedElapsed;
+}
+
+function loadMasterState() {
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(storeKey()) || 'null'); } catch (e) {}
+  if (!saved || typeof saved !== 'object') return;
+  MST.text = String(saved.text == null ? '' : saved.text).slice(0, 200);
+  MST.interval = clamp(Math.round(+saved.interval || 600), 120, 2000);
+  MST.style = sanitizeStyle(saved.style);
+  MST.playing = saved.playing !== false;
+  const gap = saved.savedAt ? Math.max(0, now() - +saved.savedAt) : 0;
+  let el = Math.max(0, +saved.elapsed || 0);
+  if (MST.playing) el += gap > 10 * 60 * 1000 ? 0 : gap;   // 隔太久就不再续播，从头开始
+  MST.pausedElapsed = el;
+  MST.t0 = now();
+  if (Array.isArray(saved.order)) {
+    MST.orderHint = saved.order.map(cleanId).filter((x) => x).slice(0, 100);
+  }
+}
+
+function saveMasterState() {
+  try {
+    localStorage.setItem(storeKey(), JSON.stringify({
+      text: MST.text, interval: MST.interval, style: MST.style,
+      playing: MST.playing, elapsed: masterElapsed(), savedAt: now(),
+      order: MST.orderHint,
+    }));
+  } catch (e) {}
+}
+function saveSoon() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(saveMasterState, 600);
+}
+
+function publicState() {
+  return {
+    v: 2, sid: SID, owner: myId, rev: MST.rev, serverTime: now(),
+    text: MST.text, interval: MST.interval, playing: MST.playing,
+    t0: MST.t0, pausedElapsed: MST.pausedElapsed, reslotSeq: MST.reslotSeq,
+    style: {
+      font: MST.style.font, scale: MST.style.scale, fg: MST.style.fg,
+      bg: MST.style.bg, glow: MST.style.glow, tr: MST.style.tr,
+    },
+    slots: Array.from(MST.devices.keys()),
+  };
+}
+
+function publishState() {
+  pub(TOPIC.state(), publicState(), true);
+  saveSoon();
+}
+
+function startMasterLoops() {
+  if (masterLoopsOn) return;
+  masterLoopsOn = true;
+
+  setInterval(() => {
+    if (mode !== 'ctrl' || !netReady) return;
+    if (els.ctrlAlso.checked && MST.devices.has(myId)) MST.devices.get(myId).seen = now();
+    publishState();
+  }, 2000);
+
+  setInterval(() => {
+    if (mode !== 'ctrl') return;
+    const cut = now() - DEVICE_TTL;
+    let dead = false;
+    MST.devices.forEach((v, k) => { if (v.seen < cut) { MST.devices.delete(k); dead = true; } });
+    if (dead) { MST.rev++; publishState(); syncMasterView(); }
+  }, 4000);
+}
+
+function reorderByHint() {
+  const hint = MST.orderHint || [];
+  const pos = (id) => { const i = hint.indexOf(id); return i < 0 ? 1e9 : i; };
+  const items = Array.from(MST.devices.entries());
+  items.sort((a, b) => pos(a[0]) - pos(b[0]));
+  MST.devices = new Map(items);
+}
+
+function joinDevice(id) {
+  if (!id) return;
+  const cur = MST.devices.get(id);
+  if (cur) { cur.seen = now(); return; }
+  MST.devices.set(id, { seen: now() });
+  if (MST.orderHint.indexOf(id) < 0) MST.orderHint.push(id);   // 新屏追加到队列末尾
+  reorderByHint();                                             // 老屏按上次顺序复位
+  MST.rev++;
+  publishState();
+  syncMasterView();
+}
+
+function leaveDevice(id) {
+  if (MST.devices.delete(id)) {
+    MST.rev++;
+    publishState();
+    syncMasterView();
+  }
+}
+
+/* 只有本机主控界面能改播放/排序；显示屏只能调整自己的屏号 */
+function applyControl(cmd, fromId) {
+  if (!cmd || typeof cmd !== 'object') return;
+  const local = !fromId;
+  const op = cmd.op;
+  if (!local && op !== 'setslot') return;
+
+  let changed = false;
+  switch (op) {
+    case 'text': {
+      const t = String(cmd.text == null ? '' : cmd.text).slice(0, 200);
+      if (t !== MST.text) { MST.text = t; changed = true; }
+      break;
+    }
+    case 'speed': {
+      const v = clamp(Math.round(+cmd.interval || 0), 120, 2000);
+      if (v !== MST.interval) { MST.interval = v; changed = true; }
+      break;
+    }
+    case 'scale': {
+      const v = clamp(+cmd.value || 0, 0.3, 0.95);
+      if (v !== MST.style.scale) { MST.style.scale = v; changed = true; }
+      break;
+    }
+    case 'font': {
+      if (FONTS[cmd.value] && cmd.value !== MST.style.font) { MST.style.font = cmd.value; changed = true; }
+      break;
+    }
+    case 'tr': {
+      if (TRS.indexOf(cmd.value) >= 0 && cmd.value !== MST.style.tr) { MST.style.tr = cmd.value; changed = true; }
+      break;
+    }
+    case 'fg': {
+      if (HEX_RE.test(cmd.value) && cmd.value.toLowerCase() !== MST.style.fg) {
+        MST.style.fg = cmd.value.toLowerCase(); changed = true;
+      }
+      break;
+    }
+    case 'bg': {
+      if (HEX_RE.test(cmd.value) && cmd.value.toLowerCase() !== MST.style.bg) {
+        MST.style.bg = cmd.value.toLowerCase(); changed = true;
+      }
+      break;
+    }
+    case 'glow': {
+      if (!!cmd.value !== MST.style.glow) { MST.style.glow = !!cmd.value; changed = true; }
+      break;
+    }
+    case 'theme': {
+      if (HEX_RE.test(cmd.fg) && HEX_RE.test(cmd.bg)) {
+        MST.style.fg = cmd.fg.toLowerCase();
+        MST.style.bg = cmd.bg.toLowerCase();
+        if ('glow' in cmd) MST.style.glow = !!cmd.glow;
+        changed = true;
+      }
+      break;
+    }
+    case 'play': {
+      if (!MST.playing) { MST.playing = true; MST.t0 = now(); changed = true; }
+      break;
+    }
+    case 'pause': {
+      if (MST.playing) {
+        MST.pausedElapsed = MST.pausedElapsed + (now() - MST.t0);
+        MST.playing = false;
+        changed = true;
+      }
+      break;
+    }
+    case 'restart': {
+      MST.playing = true;
+      MST.pausedElapsed = 0;
+      MST.t0 = now();
+      changed = true;
+      break;
+    }
+    case 'reslot': {
+      if (!local) break;
+      MST.devices.clear();
+      MST.orderHint = [];
+      if (els.ctrlAlso.checked) MST.devices.set(myId, { seen: now() });
+      MST.reslotSeq++;
+      MST.rev++;
+      changed = true;
+      break;
+    }
+    case 'move': {
+      if (!local) break;
+      const did = cleanId(cmd.id);
+      const keys = Array.from(MST.devices.keys());
+      const i = keys.indexOf(did);
+      if (i >= 0 && cmd.delta) {
+        const j = clamp(i + (cmd.delta > 0 ? 1 : -1), 0, keys.length - 1);
+        if (i !== j) {
+          const items = Array.from(MST.devices.entries());
+          const moved = items.splice(i, 1)[0];
+          items.splice(j, 0, moved);
+          MST.devices = new Map(items);
+          changed = true;
+        }
+      }
+      break;
+    }
+    case 'setslot': {
+      const did = local ? (cleanId(cmd.id) || myId) : cleanId(fromId);
+      if (!did) break;
+      const items = Array.from(MST.devices.entries());
+      const n = items.length;
+      const i = items.findIndex((it) => it[0] === did);
+      let t;
+      if (cmd.target === 'end') t = 'end';
+      else if (Number.isFinite(+cmd.target)) t = Math.round(+cmd.target) - 1;
+      else t = null;
+
+      if (t === 'end') {
+        if (i >= 0 && i !== n - 1) { items.push(items.splice(i, 1)[0]); MST.devices = new Map(items); changed = true; }
+      } else if (Number.isInteger(t) && t >= 0) {
+        if (i >= 0) {
+          const jt = Math.min(t, n - 1);
+          if (jt !== i) {
+            const tmp = items[i]; items[i] = items[jt]; items[jt] = tmp;
+            MST.devices = new Map(items); changed = true;
+          }
+        } else if (t <= n) {
+          // 新屏插入指定位置，后面的屏整体右移一位
+          items.splice(t, 0, [did, { seen: now() }]);
+          MST.devices = new Map(items); changed = true;
+        } else {
+          MST.devices.set(did, { seen: now() }); changed = true;
+        }
+      }
+      break;
+    }
+    default: break;
+  }
+
+  if (changed) {
+    if (op === 'move' || op === 'setslot') {
+      MST.orderHint = Array.from(MST.devices.keys());
+    }
+    MST.rev++;
+    publishState();
+    syncMasterView();
+  }
+}
+
+function onUplink(m) {
+  if (!m || m.v !== 2) return;
+  const id = cleanId(m.id);
+  if (!id) return;
+  switch (m.type) {
+    case 'join':
+      joinDevice(id);
+      break;
+    case 'hb': {
+      const d = MST.devices.get(id);
+      if (d) d.seen = now();
+      break;
+    }
+    case 'leave':
+      leaveDevice(id);
+      break;
+    case 'ping':
+      pub(TOPIC.down(), { v: 2, type: 'pong', sid: SID, to: id, rt: +m.t || 0, mt: now() }, false);
+      break;
+    case 'cmd':
+      if (m.cmd && typeof m.cmd === 'object') applyControl(m.cmd, id);
+      break;
+    default: break;
+  }
+}
+
+/* =========================================================
+   5. 显示屏：状态应用 / 入列 / 离线判定
+   ========================================================= */
+let S = null;
+let chars = [];
+let joined = false;
+let reslotPending = false;
+let lastStateAt = 0;
+let stateCount = 0;
+let stateSid = '';
+
+function splitChars(s) {
+  try {
+    if (window.Intl && Intl.Segmenter) {
+      return Array.from(new Intl.Segmenter('zh', { granularity: 'grapheme' }).segment(s)).map((x) => x.segment);
+    }
+  } catch (e) {}
+  return Array.from(s);
+}
+
+function slotIndex() {
+  if (!S) return -1;
+  return S.slots.indexOf(myId);
+}
+function shouldJoin() {
+  return mode === 'disp' || (mode === 'ctrl' && !!els.ctrlAlso.checked);
+}
+
+function applyState(next) {
+  const prevSid = S ? S.sid : null;
+  const prevReslot = S ? S.reslotSeq : null;
+  const newSess = prevSid !== null && next.sid !== prevSid;
+  const reslotChanged = prevReslot !== null && next.reslotSeq !== prevReslot && !newSess;
+
+  S = next;
+  chars = splitChars(String(next.text || ''));
+  if (newSess) reslotPending = false;
+  if (reslotChanged && S.slots.indexOf(myId) < 0) reslotPending = true;
+
+  // 首帧用快照里的主控时间粗校一次，避免未完成 ping 时画面偏差过大
+  if (mode === 'disp' && !clockReady && Number.isFinite(next.serverTime)) {
+    clockOffset = next.serverTime - Date.now();
+  }
+
+  applyStyle();
+  lastRenderKey = '';
+
+  if (mode === 'disp') {
+    if (!els.dispPanel.hidden) renderSlotGrid();
+    syncMembership();
+    updateStatusPill();
+  }
+}
+
+function sendJoin() {
+  if (!netReady) return;
+  joined = true;
+  reslotPending = false;
+  uplink({ v: 2, type: 'join', id: myId });
+}
+function sendLeave() {
+  if (!joined) return;
+  joined = false;
+  uplink({ v: 2, type: 'leave', id: myId });
+}
+function syncMembership() {
+  if (mode !== 'disp' && !(mode === 'ctrl' && els.ctrlAlso.checked)) {
+    if (mode === 'disp' && joined) sendLeave();
+    return;
+  }
+  if (!netReady || !S) return;
+  if (!joined || (S.slots.indexOf(myId) < 0 && !reslotPending)) sendJoin();
+}
+
+setInterval(() => {
+  if (!netReady) return;
+  if (mode === 'disp') {
+    if (joined && S && S.slots.indexOf(myId) >= 0) uplink({ v: 2, type: 'hb', id: myId });
+  } else if (mode === 'ctrl' && els.ctrlAlso.checked && MST.devices.has(myId)) {
+    MST.devices.get(myId).seen = now();
+  }
+}, 4000);
+
+/* 周期对时：每 12 秒重采一轮最小 RTT 样本 */
+setInterval(() => {
+  if (mode === 'disp' && netReady) syncClock();
+}, 12000);
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return;
+  poke();
+  if (!netReady) reconnectNow();
+  if (mode === 'disp') {
+    syncClock();
+    keepAwake(true);
+    if (S && S.slots.indexOf(myId) < 0 && !reslotPending) sendJoin();
+  }
+  if (mode) { shown.key = ''; frame(); }   // 回到前台：直接重锚，不等平滑收敛
+});
+
+addEventListener('pagehide', () => {
+  if (mode === 'ctrl') saveMasterState();
+  else if (joined) uplink({ v: 2, type: 'leave', id: myId });
+});
+
+/* iOS/Android 的往返缓存：页面被整页恢复时，旧连接已失效，重建一次 */
+addEventListener('pageshow', (ev) => {
+  if (!ev.persisted || !mode || !room) return;
+  reconnectNow();
+  if (mode === 'disp') lastStateAt = 0;
+  shown.key = '';
+  frame();
+});
+
+/* =========================================================
+   6. 消息路由
+   ========================================================= */
+function onMessage(topic, payload) {
+  if (!topic || !room) return;
+  let m = null;
+  try { m = JSON.parse(payload.toString()); } catch (e) { return; }
+  if (!m || typeof m !== 'object' || m.v !== 2) return;
+
+  if (topic === TOPIC.up()) { onUplink(m); return; }
+  if (topic === TOPIC.down()) {
+    if (m.type === 'pong' && m.to === myId) notePong(m.rt, m.mt);
+    return;
+  }
+  if (topic === TOPIC.state()) {
+    if (mode === 'ctrl') {
+      if (m.sid !== SID && now() > stateGraceUntil) {
+        els.clashBanner.style.display = 'block';
+      }
+      return;
+    }
+    lastStateAt = now();
+    stateCount++;
+    stateSid = m.sid;
+    applyState(m);
+  }
+}
+
+/* =========================================================
+   7. 样式与渲染
+   ========================================================= */
+function hexToRgba(hex, a) {
+  const n = parseInt(hex.slice(1), 16);
+  return 'rgba(' + ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + a + ')';
+}
+
+function applyStyle() {
+  const st = (mode === 'ctrl' ? MST.style : (S && S.style)) || MST.style;
+  const fam = FONTS[st.font] || FONTS['hei-b'];
+  const min = Math.min(innerWidth, innerHeight);
+  const fs = Math.max(12, Math.round(min * st.scale));
+  const shadow = st.glow
+    ? '0 0 ' + Math.round(fs * 0.10) + 'px ' + st.fg + ', 0 0 ' + Math.round(fs * 0.32) + 'px ' + hexToRgba(st.fg, 0.45)
+    : 'none';
+
+  for (const c of [els.ch0, els.ch1]) {
+    c.style.fontSize = fs + 'px';
+    c.style.fontFamily = fam.f;
+    c.style.fontWeight = fam.w;
+    c.style.color = st.fg;
+    c.style.textShadow = shadow;
+  }
+  els.stage.style.background = st.bg;
+  els.stageHint.style.color = st.fg;
+  els.stageHint.style.opacity = '0.35';
+}
+
+let lastRenderKey = '';
+function renderStage(elapsedMs) {
+  if (!S) { els.ch0.textContent = ''; els.ch1.textContent = ''; return; }
+  const L = chars.length;
+  const slot = slotIndex();
+  if (!L || slot < 0) {
+    if (lastRenderKey !== 'empty') {
+      els.ch0.textContent = '';
+      els.ch1.textContent = '';
+      lastRenderKey = 'empty';
+    }
+    return;
+  }
+
+  const p = elapsedMs / Math.max(120, S.interval);
+  const base = Math.floor(p);
+  const frac = Math.max(0, Math.min(1, p - base));
+  const i0 = ((base + slot) % L + L) % L;
+  const i1 = (i0 + 1) % L;
+
+  const key = S.text + '|' + i0 + '|' + i1;
+  if (key !== lastRenderKey) {
+    lastRenderKey = key;
+    els.ch0.textContent = chars[i0];
+    els.ch1.textContent = chars[i1];
+  }
+
+  const w = els.stage.clientWidth || innerWidth;
+  if (S.style.tr === 'fade') {
+    els.ch0.style.transform = 'translate3d(0,0,0)';
+    els.ch1.style.transform = 'translate3d(0,0,0)';
+    const e = frac < 0.5 ? 0 : (frac - 0.5) * 2;
+    els.ch0.style.opacity = (1 - e).toFixed(3);
+    els.ch1.style.opacity = e.toFixed(3);
+  } else {
+    els.ch0.style.opacity = '1';
+    els.ch1.style.opacity = '1';
+    els.ch0.style.transform = 'translate3d(' + (-frac * w).toFixed(1) + 'px,0,0)';
+    els.ch1.style.transform = 'translate3d(' + ((1 - frac) * w).toFixed(1) + 'px,0,0)';
+  }
+}
+
+/* ---------- 主控实时预览 ---------- */
+const previewCells = [];
+let prevStyleKey = '';
+function buildPreview() {
+  for (let k = 0; k < 8; k++) {
+    const d = document.createElement('div');
+    d.className = 'pcell';
+    d.appendChild(document.createElement('span'));
+    els.preview.appendChild(d);
+    previewCells.push(d);
+  }
+}
+
+function applyPreviewStyle() {
+  const st = MST.style;
+  const fam = FONTS[st.font] || FONTS['hei-b'];
+  for (const pc of previewCells) {
+    const h = pc.clientHeight;
+    if (!h) continue;
+    const s = pc.firstChild;
+    s.style.fontFamily = fam.f;
+    s.style.fontWeight = fam.w;
+    s.style.fontSize = Math.max(8, Math.round(h * st.scale)) + 'px';
+    s.style.color = st.fg;
+    s.style.textShadow = st.glow ? '0 0 3px ' + st.fg + ', 0 0 8px ' + hexToRgba(st.fg, 0.4) : 'none';
+    pc.style.background = st.bg;
+  }
+}
+
+function renderPreview(elapsedMs) {
+  const key = previewCells.map((pc) => pc.clientHeight).join(',') + '|' +
+    [MST.style.font, MST.style.fg, MST.style.bg, MST.style.glow, MST.style.scale].join('|');
+  if (key !== prevStyleKey) { prevStyleKey = key; applyPreviewStyle(); }
+
+  const L = chars.length;
+  if (!L) {
+    previewCells.forEach((pc) => { pc.firstChild.textContent = ''; });
+    return;
+  }
+  const p = elapsedMs / Math.max(120, MST.interval);
+  const base = Math.floor(p);
+  const frac = Math.max(0, Math.min(1, p - base));
+  previewCells.forEach((pc, k) => {
+    const span = pc.firstChild;
+    const ch = chars[((base + k) % L + L) % L];
+    if (span.textContent !== ch) span.textContent = ch;
+    span.style.transform = 'translate3d(' + (-frac * pc.clientWidth).toFixed(1) + 'px,0,0)';
+    span.style.opacity = '1';
+  });
+}
+
+/* =========================================================
+   8. 显示屏状态胶囊 / 提示
+   ========================================================= */
+function updateStatusPill() {
+  if (mode !== 'disp') return;
+  els.dispStatus.hidden = false;
+
+  if (!S) { els.dispStatus.textContent = '连接服务…'; return; }
+  const stale = now() - lastStateAt > 9000;
+  if (stale) {
+    els.dispStatus.textContent = '主控离线 · 本屏继续滚动';
+    return;
+  }
+  const s = slotIndex();
+  if (s < 0) {
+    els.dispStatus.textContent = reslotPending ? '待入列 · 点按屏幕重新加入' : '待入列 · 点按屏幕加入';
+    return;
+  }
+  const rtt = clockReady ? ' · 延迟 ' + Math.round(bestRtt) + 'ms' : '';
+  els.dispStatus.textContent = '第 ' + (s + 1) + ' 屏' + rtt;
+}
+setInterval(updateStatusPill, 1500);
+
+function updateStageHint() {
+  if (mode !== 'disp') return;
+  const s = S ? slotIndex() : -1;
+  let txt = '';
+  if (!netReady) txt = '正在连接服务…';
+  else if (!S) txt = '等待主控开始…';
+  else if (s < 0) txt = reslotPending ? '点按屏幕重新加入队列' : '点按屏幕加入队列';
+  if (!txt) { els.stageHint.hidden = true; return; }
+  els.stageHint.hidden = false;
+  if (els.stageHint.textContent !== txt) els.stageHint.textContent = txt;
+}
+setInterval(updateStageHint, 800);
+
+/* =========================================================
+   9. 主控界面
+   ========================================================= */
+function fmtSpeed(ms) { return (1000 / Math.max(1, ms)).toFixed(1) + ' 字/秒'; }
+
+function renderDevices() {
+  const slots = S ? S.slots : Array.from(MST.devices.keys());
+  if (!slots.length) {
+    els.devList.innerHTML = '<div id="devEmpty">还没有屏幕加入…</div>';
+    return;
+  }
+  els.devList.innerHTML = slots.map((id, i) => {
+    const short = id.replace(/[^a-zA-Z0-9]/g, '').slice(0, 8);
+    const self = id === myId ? ' self' : '';
+    return '<div class="dev' + self + '">' +
+      '<span class="dot"></span>第 ' + (i + 1) + ' 屏' +
+      '<span style="color:#6b7078">(' + short + (self ? ' · 本机' : '') + ')</span>' +
+      '<span class="mv">' +
+        '<button data-i="' + i + '" data-d="-1" aria-label="上移">↑</button>' +
+        '<button data-i="' + i + '" data-d="1" aria-label="下移">↓</button>' +
+      '</span></div>';
+  }).join('');
+}
+
+function syncMasterView() {
+  if (mode !== 'ctrl') return;
+  S = publicState();
+  chars = splitChars(MST.text);
+  applyStyle();
+  reflectCtrl();
+  renderDevices();
+  renderPreview(elapsedNow());
+}
+
+function reflectCtrl() {
+  if (document.activeElement !== els.txt) els.txt.value = MST.text;
+  if (document.activeElement !== els.speed) els.speed.value = MST.interval;
+  els.speedVal.textContent = fmtSpeed(MST.interval);
+  if (document.activeElement !== els.scale) els.scale.value = Math.round(MST.style.scale * 100);
+  els.scaleVal.textContent = Math.round(MST.style.scale * 100) + '%';
+  els.fontSel.value = MST.style.font;
+  els.trSel.value = MST.style.tr;
+  els.fg.value = MST.style.fg;
+  els.bg.value = MST.style.bg;
+  els.glow.checked = !!MST.style.glow;
+  els.playBtn.textContent = MST.playing ? '暂停' : '播放';
+  els.roomCode.textContent = room || '------';
+
+  Array.from(els.themes.children).forEach((b) => {
+    const on = b.dataset.fg.toLowerCase() === MST.style.fg &&
+               b.dataset.bg.toLowerCase() === MST.style.bg &&
+               (b.dataset.glow === '1') === !!MST.style.glow;
+    b.classList.toggle('on', on);
+  });
+}
+
+function drawQR(url) {
+  const box = els.qrBox;
+  if (!box) return;
+  box.innerHTML = '';
+  if (!window.QRCode) return;
+  try {
+    if (window.QRCode.toCanvas) {          // npm qrcode
+      const cv = document.createElement('canvas');
+      box.appendChild(cv);
+      window.QRCode.toCanvas(cv, url, { width: 116, margin: 1, color: { dark: '#000000', light: '#ffffff' } },
+        (err) => { if (err) box.innerHTML = ''; });
+    } else {                                // qrcodejs
+      new window.QRCode(box, { text: url, width: 116, height: 116, correctLevel: window.QRCode.CorrectLevel.M });
+    }
+  } catch (e) { box.innerHTML = ''; }
+}
+
+let joinUrl = '';
+function refreshJoinInfo() {
+  if (!els.linkBox) return;
+  const origin = location.origin;
+  const usable = origin && origin !== 'null' && /^https?:/.test(origin);
+  if (!usable) {
+    joinUrl = '';
+    els.linkBox.textContent = '当前以本地文件打开，无法生成扫码链接。把本文件放到任意静态网页托管后，此处会出现二维码。';
+    els.qrBox.innerHTML = '';
+    return;
+  }
+  joinUrl = origin + location.pathname + '?mode=disp&room=' + room;
+  els.linkBox.textContent = '加入链接：' + joinUrl;
+  drawQR(joinUrl);
+}
+
+/* ---------- 主控控件绑定 ---------- */
+let txtTimer = null;
+els.txt.addEventListener('input', () => {
+  clearTimeout(txtTimer);
+  txtTimer = setTimeout(() => applyControl({ op: 'text', text: els.txt.value }), 260);
+});
+els.speed.addEventListener('input', () => {
+  els.speedVal.textContent = fmtSpeed(+els.speed.value);
+  applyControl({ op: 'speed', interval: +els.speed.value });
+});
+els.scale.addEventListener('input', () => {
+  els.scaleVal.textContent = els.scale.value + '%';
+  applyControl({ op: 'scale', value: (+els.scale.value) / 100 });
+});
+els.fontSel.addEventListener('change', () => applyControl({ op: 'font', value: els.fontSel.value }));
+els.trSel.addEventListener('change', () => applyControl({ op: 'tr', value: els.trSel.value }));
+els.fg.addEventListener('input', () => applyControl({ op: 'fg', value: els.fg.value }));
+els.bg.addEventListener('input', () => applyControl({ op: 'bg', value: els.bg.value }));
+els.glow.addEventListener('change', () => applyControl({ op: 'glow', value: els.glow.checked }));
+els.playBtn.addEventListener('click', () => applyControl({ op: MST.playing ? 'pause' : 'play' }));
+els.restartBtn.addEventListener('click', () => applyControl({ op: 'restart' }));
+els.reslotBtn.addEventListener('click', () => {
+  applyControl({ op: 'reslot' });
+  toast('已清空队列，请各屏按顺序点按入列');
+});
+els.ctrlAlso.addEventListener('change', () => {
+  if (els.ctrlAlso.checked) {
+    MST.devices.set(myId, { seen: now() });
+  } else {
+    MST.devices.delete(myId);
+  }
+  MST.rev++;
+  publishState();
+  syncMasterView();
+  layout();
+});
+els.themes.addEventListener('click', (ev) => {
+  const b = ev.target.closest ? ev.target.closest('.chip') : null;
+  if (!b) return;
+  applyControl({ op: 'theme', fg: b.dataset.fg, bg: b.dataset.bg, glow: b.dataset.glow === '1' });
+});
+els.devList.addEventListener('click', (ev) => {
+  const mv = ev.target.closest ? ev.target.closest('button[data-i]') : null;
+  if (mv && S) {
+    const id = S.slots[+mv.dataset.i];
+    if (id) applyControl({ op: 'move', id: id, delta: +mv.dataset.d });
+  }
+});
+els.copyBtn.addEventListener('click', async () => {
+  const url = joinUrl || (location.origin + location.pathname + '?mode=disp&room=' + room);
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(url);
+    } else {
+      const ta = document.createElement('textarea');
+      ta.value = url; document.body.appendChild(ta); ta.select();
+      document.execCommand('copy'); document.body.removeChild(ta);
+    }
+    toast('加入链接已复制');
+  } catch (e) { toast('复制失败，请长按链接手动复制'); }
+});
+els.endBtn.addEventListener('click', () => {
+  if (!confirm('结束房间？其他屏幕将不再收到更新。')) return;
+  pub(TOPIC.state(), '', true);
+  saveMasterState();
+  forgetRoom();
+  toast('房间已结束');
+  setTimeout(() => { location.href = location.pathname; }, 300);
+});
+
+/* =========================================================
+   10. 显示屏设置面板
+   ========================================================= */
+function renderSlotGrid() {
+  const g = els.slotGrid;
+  const n = S ? S.slots.length : 0;
+  const cur = slotIndex();
+  g.innerHTML = '';
+  if (!n) {
+    g.innerHTML = '<span class="hint" style="margin:0">队列为空，点下方「排到队尾」即可入列</span>';
+    return;
+  }
+  for (let k = 1; k <= n; k++) {
+    const b = document.createElement('button');
+    b.className = 'slotBtn' + (k - 1 === cur ? ' cur' : '');
+    b.textContent = k;
+    b.addEventListener('click', () => pickSlot(k));
+    g.appendChild(b);
+  }
+}
+
+let swapping = false;
+async function pickSlot(k) {
+  if (swapping) return;
+  if (!netReady) { toast('尚未连接服务'); return; }
+  swapping = true;
+  if (!joined) sendJoin();
+  await sleep(180);
+  uplink({ v: 2, type: 'cmd', id: myId, cmd: { op: 'setslot', id: myId, target: k } });
+  els.dispPanel.hidden = true;
+  toast('已切换到第 ' + k + ' 屏');
+  swapping = false;
+}
+
+function openDispPanel() {
+  els.roomLine.textContent = '房间号 ' + room + ' · 第 ' + (slotIndex() < 0 ? '—' : slotIndex() + 1) + ' 屏';
+  renderSlotGrid();
+  reflectTweak();
+  els.dispPanel.hidden = false;
+}
+
+els.dispGear.addEventListener('click', (ev) => { ev.stopPropagation(); poke(); openDispPanel(); });
+els.dispClose.addEventListener('click', () => { els.dispPanel.hidden = true; });
+els.dispPanel.addEventListener('click', (ev) => { if (ev.target === els.dispPanel) els.dispPanel.hidden = true; });
+els.slotToEnd.addEventListener('click', () => {
+  if (!netReady) { toast('尚未连接服务'); return; }
+  if (!joined) sendJoin();
+  setTimeout(() => {
+    uplink({ v: 2, type: 'cmd', id: myId, cmd: { op: 'setslot', id: myId, target: 'end' } });
+    els.dispPanel.hidden = true;
+    toast('已排到队尾');
+  }, 180);
+});
+els.twkMinus.addEventListener('click', () => setTweak(tweakMs - 50));
+els.twkPlus.addEventListener('click', () => setTweak(tweakMs + 50));
+els.twkReset.addEventListener('click', () => setTweak(0));
+els.dispFull.addEventListener('click', () => { els.dispPanel.hidden = true; toggleFS(); });
+
+/* =========================================================
+   11. 全屏 / 常亮 / 空闲隐藏
+   ========================================================= */
+function toggleFS() {
+  const root = document.documentElement;
+  const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+  if (!fsEl) {
+    const fn = root.requestFullscreen || root.webkitRequestFullscreen;
+    if (fn) { try { const p = fn.call(root); if (p && p.catch) p.catch(() => {}); } catch (e) {} }
+  } else {
+    const fn = document.exitFullscreen || document.webkitExitFullscreen;
+    if (fn) { try { fn.call(document); } catch (e) {} }
+  }
+}
+
+let wakeLock = null;
+async function keepAwake(on) {
+  try {
+    if (on && navigator.wakeLock && !wakeLock) {
+      wakeLock = await navigator.wakeLock.request('screen');
+      wakeLock.addEventListener('release', () => { wakeLock = null; });
+    } else if (!on && wakeLock) {
+      await wakeLock.release();
+      wakeLock = null;
+    }
+  } catch (e) {}
+}
+
+let idleTimer = null;
+function poke() {
+  document.body.classList.remove('idle');
+  clearTimeout(idleTimer);
+  idleTimer = setTimeout(() => document.body.classList.add('idle'), 4000);
+}
+
+/* 舞台点按：未入列则入列，已入列则切换全屏 */
+els.stage.addEventListener('pointerdown', poke);
+els.stage.addEventListener('click', () => {
+  if (mode !== 'disp') return;
+  if (S && slotIndex() < 0) {
+    if (reslotPending) reslotPending = false;
+    sendJoin();
+    toast('已请求入列');
+    return;
+  }
+  toggleFS();
+});
+
+/* =========================================================
+   12. 布局
+   ========================================================= */
+function layout() {
+  const isCtrl = mode === 'ctrl';
+  const isDisp = mode === 'disp';
+  const also = isCtrl && !!els.ctrlAlso.checked;
+  const collapsed = also && els.ctrlUI.dataset.collapsed === '1';
+
+  els.choose.hidden = mode !== null;
+  els.stage.hidden = !(isDisp || also);
+  els.dispStatus.hidden = !isDisp;
+  els.dispGear.hidden = !isDisp;
+  els.stageHint.hidden = !isDisp;
+  els.ctrlUI.hidden = !(isCtrl && !collapsed);
+  els.ctrlUI.classList.toggle('asOverlay', also);
+  els.gearBtn.style.display = collapsed ? 'block' : 'none';
+  els.hidePanelBtn.hidden = !also;
+  if (isCtrl) els.roomCode.textContent = room || '------';
+}
+
+/* 主控「本机也显示」时：收起面板即可全屏当显示屏，⚙ 再打开 */
+els.hidePanelBtn.addEventListener('click', () => {
+  els.ctrlUI.dataset.collapsed = '1';
+  layout();
+  poke();
+});
+els.gearBtn.addEventListener('click', () => {
+  els.ctrlUI.dataset.collapsed = '';
+  layout();
+});
+
+/* =========================================================
+   13. 主循环
+   ========================================================= */
+let lastFrameAt = 0;
+function frame() {
+  lastFrameAt = Date.now();
+  const e = elapsedNow();
+  if (mode === 'disp') renderStage(e);
+  else if (mode === 'ctrl') {
+    renderPreview(e);
+    if (els.ctrlAlso.checked) renderStage(e);
+  }
+}
+function tick() {
+  requestAnimationFrame(tick);
+  frame();
+}
+setInterval(() => { if (Date.now() - lastFrameAt > 400) frame(); }, 120);   // 后台标签页兜底
+
+/* =========================================================
+   14. 启动
+   ========================================================= */
+function randomRoom() {
+  let r = '';
+  for (let i = 0; i < 6; i++) r += Math.floor(Math.random() * 10);
+  return r;
+}
+
+function boot(libsOk) {
+  buildPreview();
+  reflectTweak();
+
+  if (!libsOk) {
+    const msg = '网络组件加载失败，请检查网络后刷新';
+    els.netLine.textContent = msg;
+    setNetUI(false, msg);
+    els.dispStatus.hidden = false;
+    els.dispStatus.textContent = msg;
+    layout();
+    els.choose.hidden = mode !== null;
+    return;
+  }
+
+  if (mode === 'ctrl') {
+    if (!room) room = lastRoom() || randomRoom();
+    rememberRoom(room);
+    const u = new URL(location.href);
+    u.searchParams.set('mode', 'ctrl');
+    u.searchParams.set('room', room);
+    try { history.replaceState(null, '', u.pathname + '?' + u.searchParams.toString()); } catch (e) {}
+
+    loadMasterState();
+    S = publicState();
+    chars = splitChars(MST.text);
+    els.ctrlAlso.checked = false;
+    layout();
+    syncMasterView();
+    refreshJoinInfo();
+    connectTransport();
+    keepAwake(true);
+  } else if (mode === 'disp') {
+    layout();
+    applyStyle();
+    connectTransport();
+    keepAwake(true);
+  } else {
+    // 角色选择页
+    layout();
+    els.netLine.textContent = '无需安装 · 各手机联网即可';
+  }
+
+  poke();
+  requestAnimationFrame(tick);
+}
+
+/* 选择身份（统一走带参数刷新，避免状态残留） */
+els.btnCtrl.addEventListener('click', () => {
+  const r = room || lastRoom() || randomRoom();
+  enterRoom(r, 'ctrl');
+});
+els.btnDisp.addEventListener('click', () => {
+  els.joinRow.hidden = false;
+  els.roomInput.focus();
+});
+els.btnJoin.addEventListener('click', () => {
+  const r = cleanRoom(els.roomInput.value);
+  els.roomInput.value = r;
+  if (r.length < 4) { els.roomInput.placeholder = '至少 4 位数字'; return; }
+  enterRoom(r, 'disp');
+});
+els.roomInput.addEventListener('input', () => {
+  els.roomInput.value = cleanRoom(els.roomInput.value);
+});
+els.roomInput.addEventListener('keydown', (ev) => {
+  if (ev.key === 'Enter') els.btnJoin.click();
+});
+
+addEventListener('resize', () => {
+  if (mode) applyStyle();
+  prevStyleKey = '';
+});
+
+/* 先加载依赖，再启动；二维码库失败不影响主流程 */
+async function start() {
+  const qrTask = window.__loadScript(QR_CDNS).catch(() => null);
+  let ok = false;
+  try {
+    await window.__loadScript(MQTT_CDNS);
+    ok = true;
+  } catch (e) {
+    await sleep(1200);
+    try { await window.__loadScript(MQTT_CDNS); ok = true; } catch (e2) {}
+  }
+  boot(ok);
+  qrTask.then(() => { if (mode === 'ctrl') refreshJoinInfo(); });
+}
+
+/* 调试/自动化观测点（不参与界面） */
+window.__led = function () {
+  return {
+    mode: mode, room: room, myId: myId, netReady: netReady, broker: curBroker,
+    slot: slotIndex(), joined: joined, reslotPending: reslotPending,
+    clockReady: clockReady, rtt: bestRtt, offset: clockOffset, tweak: tweakMs,
+    elapsed: Math.round(elapsedNow()),
+    raw: Math.round(targetElapsed()),
+    stateAgo: mode === 'disp' ? (lastStateAt ? now() - lastStateAt : -1) : 0,
+    stateCount: stateCount,
+    stateSid: stateSid,
+    text: S ? S.text : null, chars: chars.length,
+    slots: S ? S.slots.slice() : [], playing: S ? S.playing : null,
+    deviceCount: MST.devices.size,
+  };
+};
+window.__led.tick = function () { frame(); return true; };   // 测试用：强制补一帧
+window.__led.status = function () { updateStatusPill(); return els.dispStatus.textContent; };
+
+start();
+})();
+</script>
+</body>
+</html>
