@@ -62,10 +62,15 @@ window.__loadScript = function (urls, timeoutMs) {
 
   /* ---------- 显示屏舞台 ---------- */
   #stage { position: fixed; inset: 0; overflow: hidden; background: #000; }
-  #ch0, #ch1 {
-    position: absolute; left: 0; top: 0; width: 100%; height: 100%;
+  #stage .srow {
+    position: absolute; left: 0; top: 0; height: 100%;
+    display: flex; align-items: center; flex-wrap: nowrap;
+    margin: 0; gap: 0; will-change: transform, opacity;
+  }
+  #stage .srow span {
     display: flex; align-items: center; justify-content: center;
-    font-weight: 900; line-height: 1; will-change: transform, opacity; white-space: nowrap;
+    height: 100%; line-height: 1; white-space: nowrap; flex: none;
+    font-weight: 900;
   }
   #stageHint {
     position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
@@ -178,10 +183,14 @@ window.__loadScript = function (urls, timeoutMs) {
     border: 1px solid #23262f; border-radius: 6px; overflow: hidden;
     display: flex; align-items: center; justify-content: center;
   }
-  .pcell span {
-    position: absolute; left: 0; top: 0; width: 100%; height: 100%;
+  .prow {
+    position: absolute; left: 0; top: 0; height: 100%;
+    display: flex; align-items: center; will-change: transform;
+  }
+  .prow span {
     display: flex; align-items: center; justify-content: center;
-    font-weight: 900; will-change: transform, opacity; white-space: nowrap;
+    height: 100%; line-height: 1; white-space: nowrap; flex: none;
+    font-weight: 900;
   }
   #roomBox { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
   #roomCode { font-size: 30px; font-weight: 800; letter-spacing: 6px; color: #ffd21f; font-variant-numeric: tabular-nums; }
@@ -217,8 +226,8 @@ window.__loadScript = function (urls, timeoutMs) {
 
   <!-- ========== 显示屏 ========== -->
   <div id="stage" hidden>
-    <div id="ch0"></div>
-    <div id="ch1"></div>
+    <div class="srow" id="rowA"></div>
+    <div class="srow" id="rowB"></div>
   </div>
   <div id="stageHint" hidden></div>
   <div id="dispStatus" hidden></div>
@@ -287,6 +296,19 @@ window.__loadScript = function (urls, timeoutMs) {
     </div>
 
     <div class="card">
+      <h3>屏幕队列（第 1 屏在最左）</h3>
+      <div id="devList"><div id="devEmpty">还没有屏幕加入…</div></div>
+      <div class="row">
+        <button class="btn" id="reslotBtn">重新排队</button>
+        <label style="display:flex;align-items:center;gap:6px;margin-left:auto;">
+          <input type="checkbox" id="ctrlAlso">本机也显示
+        </label>
+        <button class="btn ghost" id="hidePanelBtn" hidden>收起面板</button>
+      </div>
+      <div class="hint" style="margin-bottom:0;">「重新排队」后，各屏需按物理顺序各点一下屏幕重新入列。</div>
+    </div>
+
+    <div class="card">
       <h3>播放</h3>
       <div class="btnRow">
         <button class="btn primary" id="playBtn">暂停</button>
@@ -319,9 +341,18 @@ window.__loadScript = function (urls, timeoutMs) {
         </select>
       </div>
       <div class="row">
+        <label>每屏字数</label>
+        <select id="perSel">
+          <option value="1">1 字（大字）</option>
+          <option value="2" selected>2 字（连续）</option>
+          <option value="3">3 字</option>
+          <option value="4">4 字</option>
+        </select>
+      </div>
+      <div class="row">
         <label>字号</label>
-        <input type="range" id="scale" min="30" max="95" step="1" value="62">
-        <span class="val" id="scaleVal">62%</span>
+        <input type="range" id="scale" min="50" max="100" step="1" value="98">
+        <span class="val" id="scaleVal">98%</span>
       </div>
       <div class="chips" id="themes">
         <button class="chip" data-fg="#ffffff" data-bg="#000000" data-glow="0"><span class="sw" style="background:#fff"></span>黑白</button>
@@ -336,19 +367,6 @@ window.__loadScript = function (urls, timeoutMs) {
         <label>背景色</label><input type="color" id="bg" value="#000000">
         <label style="display:flex;align-items:center;gap:6px;"><input type="checkbox" id="glow" checked> 光晕</label>
       </div>
-    </div>
-
-    <div class="card">
-      <h3>屏幕队列（第 1 屏在最左）</h3>
-      <div id="devList"><div id="devEmpty">还没有屏幕加入…</div></div>
-      <div class="row">
-        <button class="btn" id="reslotBtn">重新排队</button>
-        <label style="display:flex;align-items:center;gap:6px;margin-left:auto;">
-          <input type="checkbox" id="ctrlAlso">本机也显示
-        </label>
-        <button class="btn ghost" id="hidePanelBtn" hidden>收起面板</button>
-      </div>
-      <div class="hint" style="margin-bottom:0;">「重新排队」后，各屏需按物理顺序各点一下屏幕重新入列。</div>
     </div>
 
     <div class="card">
@@ -387,11 +405,11 @@ const now = () => Date.now();
 const rnd = (n) => Math.random().toString(36).slice(2, 2 + n);
 
 const els = {};
-['stage', 'ch0', 'ch1', 'stageHint', 'dispStatus', 'dispGear', 'dispPanel', 'roomLine',
+['stage', 'rowA', 'rowB', 'stageHint', 'dispStatus', 'dispGear', 'dispPanel', 'roomLine',
  'slotGrid', 'twkVal', 'twkMinus', 'twkPlus', 'twkReset', 'slotToEnd', 'dispFull', 'dispClose',
  'choose', 'btnCtrl', 'btnDisp', 'joinRow', 'roomInput', 'btnJoin', 'netLine',
  'ctrlUI', 'netDot', 'netText', 'roomCode', 'linkBox', 'qrBox', 'copyBtn', 'endBtn',
- 'txt', 'playBtn', 'restartBtn', 'speed', 'speedVal', 'trSel', 'fontSel', 'scale', 'scaleVal',
+ 'txt', 'playBtn', 'restartBtn', 'speed', 'speedVal', 'trSel', 'fontSel', 'perSel', 'scale', 'scaleVal',
  'themes', 'fg', 'bg', 'glow', 'devList', 'reslotBtn', 'ctrlAlso', 'preview', 'gearBtn',
  'hidePanelBtn', 'clashBanner', 'toast'].forEach((id) => { els[id] = $(id); });
 
@@ -580,12 +598,23 @@ const TOPIC = {
 let client = null;
 let netReady = false;
 let hadConnect = false;
-let brokerIdx = 0;
+let brokerBase = 0;      // 扫码进入时由 ?b= 指定，保证和主控在同一条线路上
+let brokerIdx = 0;       // 相对 brokerBase 的偏移（重试时轮换）
+let activeBroker = 0;    // 当前实际在用的线路绝对下标（写进加入链接）
 let curBroker = '';
 let attemptSeq = 0;
 let currentAttempt = 0;
-let rotateTimer = null;
 let stateGraceUntil = 0;
+let lastStateAttempt = 0;
+let connectCount = 0;
+let disconnectCount = 0;
+
+(function initBrokerBase() {
+  const v = parseInt(qs.get('b'), 10);
+  if (Number.isInteger(v) && v >= 0 && v < BROKERS.length) brokerBase = v;
+})();
+
+function brokerCfg() { return BROKERS[(brokerBase + brokerIdx) % BROKERS.length]; }
 
 function setNetUI(ok, text) {
   if (els.netDot) els.netDot.className = ok === true ? 'ok' : (ok === false && hadConnect ? 'bad' : '');
@@ -608,7 +637,8 @@ function connectTransport() {
 
   const my = ++attemptSeq;
   currentAttempt = my;
-  const cfg = BROKERS[brokerIdx % BROKERS.length];
+  const abs = (brokerBase + brokerIdx) % BROKERS.length;
+  const cfg = BROKERS[abs];
   curBroker = cfg.name;
   setNetUI(null, '连接服务中…（' + cfg.name + '）');
 
@@ -617,9 +647,9 @@ function connectTransport() {
     c = mqtt.connect(cfg.url, {
       clientId: 'led2_' + myId.slice(-12) + '_' + rnd(4),
       clean: true,
-      keepalive: 30,
-      reconnectPeriod: 3500,
-      connectTimeout: 8000,
+      keepalive: 60,          // 后台标签页定时器被节流时，给保活留更大余量
+      reconnectPeriod: 2000,  // 断线后快速重连
+      connectTimeout: 10000,
       protocolVersion: 4,
     });
   } catch (e) {
@@ -628,7 +658,7 @@ function connectTransport() {
   }
   client = c;
 
-  const firstTimer = setTimeout(failover, 9000);
+  const firstTimer = setTimeout(failover, 15000);
 
   function failover() {
     if (currentAttempt !== my) return;
@@ -644,30 +674,21 @@ function connectTransport() {
     clearTimeout(firstTimer);
     hadConnect = true;
     netReady = true;
+    activeBroker = abs;
+    connectCount++;
     setNetUI(true, '已连接 · ' + cfg.name);
+    if (mode === 'ctrl') refreshJoinInfo();   // 线路变了，二维码跟着换
     subscribeAll();
-    clearTimeout(rotateTimer);
-    rotateTimer = setTimeout(() => {
-      if (!netReady) { currentAttempt = 0; try { c.end(true); } catch (e) {} brokerIdx++; connectTransport(); }
-    }, 25000);
     onTransportReady();
   });
 
   c.on('close', () => {
     if (currentAttempt !== my) return;
     netReady = false;
-    if (hadConnect) {
-      setNetUI(false, '连接中断 · 正在重连…');
-      clearTimeout(rotateTimer);
-      rotateTimer = setTimeout(() => {
-        if (!netReady && currentAttempt === my) {
-          currentAttempt = 0;
-          try { c.end(true); } catch (e) {}
-          brokerIdx++;
-          connectTransport();
-        }
-      }, 20000);
-    }
+    if (!hadConnect) return;
+    disconnectCount++;
+    setNetUI(false, '连接中断 · 正在重连…');
+    // 连上过就死守这条线路：其它手机都在这里，换线只会把房间拆成两半
   });
 
   c.on('error', () => { if (!hadConnect) failover(); });
@@ -715,10 +736,30 @@ function reconnectNow() {
   try { if (client) client.end(true); } catch (e) {}
   netReady = false;
   currentAttempt = 0;
-  clearTimeout(rotateTimer);
   connectTransport();
 }
 addEventListener('online', () => { if (!netReady) reconnectNow(); });
+
+/* 显示屏的线路守望：
+   1) 还没收到过任何状态 → 可能主控在另一条线路上，轮换寻找；
+   2) 收到过状态但久了不动 → 半死连接，重连同一条线路（绝不换线，避免拆房间）。 */
+let discoverAt = 0;
+setInterval(() => {
+  if (mode !== 'disp' || !netReady) return;
+  if (!discoverAt) discoverAt = now();
+  if (stateCount === 0) {
+    if (now() - discoverAt < 15000) return;
+    discoverAt = now();
+    brokerIdx++;
+    if (brokerIdx >= BROKERS.length) brokerIdx = 0;
+    reconnectNow();
+    return;
+  }
+  if (now() - lastStateAt < 20000) return;
+  if (now() - lastStateAttempt < 30000) return;
+  lastStateAttempt = now();
+  reconnectNow();
+}, 5000);
 
 /* =========================================================
    4. 主控：本地权威状态
@@ -731,7 +772,8 @@ let MST = {
   t0: now(),
   pausedElapsed: 0,
   reslotSeq: 0,
-  style: { font: 'hei-b', scale: 0.62, fg: '#ffffff', bg: '#000000', glow: true, tr: 'slide' },
+  per: 2,                 // 每屏显示几个字（整条文字按字符宽度切分）
+  style: { font: 'hei-b', scale: 0.98, fg: '#ffffff', bg: '#000000', glow: true, tr: 'slide' },
   devices: new Map(),     // id -> { seen: ts }
   orderHint: [],          // 上次的屏序：主控重启后各屏陆续回来时按它复位
 };
@@ -739,13 +781,13 @@ const DEVICE_TTL = 20000;
 let masterLoopsOn = false;
 let saveTimer = null;
 
-const storeKey = () => 'led_mst_v2_' + room;
+const storeKey = () => 'led_mst_v3_' + room;
 
 function sanitizeStyle(s) {
   if (!s || typeof s !== 'object') s = {};
   return {
     font: FONTS[s.font] ? s.font : 'hei-b',
-    scale: clamp(Number(s.scale) || 0.62, 0.3, 0.95),
+    scale: clamp(Number(s.scale) || 0.98, 0.35, 1),
     fg: HEX_RE.test(s.fg) ? String(s.fg).toLowerCase() : '#ffffff',
     bg: HEX_RE.test(s.bg) ? String(s.bg).toLowerCase() : '#000000',
     glow: !!s.glow,
@@ -763,6 +805,7 @@ function loadMasterState() {
   if (!saved || typeof saved !== 'object') return;
   MST.text = String(saved.text == null ? '' : saved.text).slice(0, 200);
   MST.interval = clamp(Math.round(+saved.interval || 600), 120, 2000);
+  MST.per = clamp(Math.round(+saved.per || 2), 1, 4);
   MST.style = sanitizeStyle(saved.style);
   MST.playing = saved.playing !== false;
   const gap = saved.savedAt ? Math.max(0, now() - +saved.savedAt) : 0;
@@ -778,7 +821,7 @@ function loadMasterState() {
 function saveMasterState() {
   try {
     localStorage.setItem(storeKey(), JSON.stringify({
-      text: MST.text, interval: MST.interval, style: MST.style,
+      text: MST.text, interval: MST.interval, style: MST.style, per: MST.per,
       playing: MST.playing, elapsed: masterElapsed(), savedAt: now(),
       order: MST.orderHint,
     }));
@@ -792,7 +835,7 @@ function saveSoon() {
 function publicState() {
   return {
     v: 2, sid: SID, owner: myId, rev: MST.rev, serverTime: now(),
-    text: MST.text, interval: MST.interval, playing: MST.playing,
+    text: MST.text, interval: MST.interval, playing: MST.playing, per: MST.per,
     t0: MST.t0, pausedElapsed: MST.pausedElapsed, reslotSeq: MST.reslotSeq,
     style: {
       font: MST.style.font, scale: MST.style.scale, fg: MST.style.fg,
@@ -874,8 +917,13 @@ function applyControl(cmd, fromId) {
       break;
     }
     case 'scale': {
-      const v = clamp(+cmd.value || 0, 0.3, 0.95);
+      const v = clamp(+cmd.value || 0, 0.35, 1);
       if (v !== MST.style.scale) { MST.style.scale = v; changed = true; }
+      break;
+    }
+    case 'per': {
+      const v = clamp(Math.round(+cmd.value || 0), 1, 4);
+      if (v !== MST.per) { MST.per = v; changed = true; }
       break;
     }
     case 'font': {
@@ -1031,6 +1079,7 @@ function onUplink(m) {
    ========================================================= */
 let S = null;
 let chars = [];
+let perChars = 2;      // 每屏显示几个字
 let joined = false;
 let reslotPending = false;
 let lastStateAt = 0;
@@ -1062,6 +1111,7 @@ function applyState(next) {
 
   S = next;
   chars = splitChars(String(next.text || ''));
+  perChars = clamp(Math.round(+next.per || 1), 1, 4);
   if (newSess) reslotPending = false;
   if (reslotChanged && S.slots.indexOf(myId) < 0) reslotPending = true;
 
@@ -1176,118 +1226,185 @@ function hexToRgba(hex, a) {
   return 'rgba(' + ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + a + ')';
 }
 
+let curStyle = MST.style;
+let shadowCss = 'none';
+
+function styleSpan(sp) {
+  const st = curStyle;
+  const fam = FONTS[st.font] || FONTS['hei-b'];
+  sp.style.fontFamily = fam.f;
+  sp.style.fontWeight = fam.w;
+  sp.style.color = st.fg;
+  sp.style.textShadow = shadowCss;
+}
+
+function ensureSpans(parent, n) {
+  while (parent.children.length < n) {
+    const sp = document.createElement('span');
+    styleSpan(sp);
+    parent.appendChild(sp);
+  }
+  while (parent.children.length > n) parent.removeChild(parent.lastChild);
+}
+
+const mod = (n, m) => ((n % m) + m) % m;
+
 function applyStyle() {
   const st = (mode === 'ctrl' ? MST.style : (S && S.style)) || MST.style;
-  const fam = FONTS[st.font] || FONTS['hei-b'];
-  const min = Math.min(innerWidth, innerHeight);
-  const fs = Math.max(12, Math.round(min * st.scale));
-  const shadow = st.glow
-    ? '0 0 ' + Math.round(fs * 0.10) + 'px ' + st.fg + ', 0 0 ' + Math.round(fs * 0.32) + 'px ' + hexToRgba(st.fg, 0.45)
+  curStyle = st;
+  // 用 em 让光晕跟着字号缩放
+  shadowCss = st.glow
+    ? '0 0 .1em ' + st.fg + ', 0 0 .32em ' + hexToRgba(st.fg, 0.45)
     : 'none';
-
-  for (const c of [els.ch0, els.ch1]) {
-    c.style.fontSize = fs + 'px';
-    c.style.fontFamily = fam.f;
-    c.style.fontWeight = fam.w;
-    c.style.color = st.fg;
-    c.style.textShadow = shadow;
+  for (const row of [els.rowA, els.rowB]) {
+    for (let i = 0; i < row.children.length; i++) styleSpan(row.children[i]);
   }
   els.stage.style.background = st.bg;
   els.stageHint.style.color = st.fg;
   els.stageHint.style.opacity = '0.35';
+  prevStyleKey = '';
 }
 
 let lastRenderKey = '';
+function clearRows() {
+  if (lastRenderKey === 'empty') return;
+  lastRenderKey = 'empty';
+  els.rowA.textContent = '';
+  els.rowB.textContent = '';
+  els.rowA.style.opacity = '0';
+  els.rowB.style.opacity = '0';
+}
+
+/* 每屏是一段连续文字的窗口：屏号 s 覆盖 [base + s*per, base + s*per + per) */
 function renderStage(elapsedMs) {
-  if (!S) { els.ch0.textContent = ''; els.ch1.textContent = ''; return; }
+  if (!S) { clearRows(); return; }
   const L = chars.length;
   const slot = slotIndex();
-  if (!L || slot < 0) {
-    if (lastRenderKey !== 'empty') {
-      els.ch0.textContent = '';
-      els.ch1.textContent = '';
-      lastRenderKey = 'empty';
-    }
-    return;
-  }
+  const per = perChars;
+  if (!L || slot < 0) { clearRows(); return; }
+
+  const w = els.stage.clientWidth || innerWidth;
+  const h = els.stage.clientHeight || innerHeight;
+  const cellW = w / per;
+  const st = S.style;
+  const fs = Math.max(10, Math.round(Math.min(cellW * st.scale, h * 0.94)));
 
   const p = elapsedMs / Math.max(120, S.interval);
   const base = Math.floor(p);
   const frac = Math.max(0, Math.min(1, p - base));
-  const i0 = ((base + slot) % L + L) % L;
-  const i1 = (i0 + 1) % L;
+  const start = base + slot * per;
 
-  const key = S.text + '|' + i0 + '|' + i1;
-  if (key !== lastRenderKey) {
-    lastRenderKey = key;
-    els.ch0.textContent = chars[i0];
-    els.ch1.textContent = chars[i1];
+  const need = per + 1;   // 多渲染一个字，滚动时才有字从右侧进入
+  ensureSpans(els.rowA, need);
+  for (let j = 0; j < need; j++) {
+    const sp = els.rowA.children[j];
+    const ch = chars[mod(start + j, L)];
+    if (sp.textContent !== ch) sp.textContent = ch;
+    const wpx = cellW + 'px';
+    if (sp.style.width !== wpx) sp.style.width = wpx;
+    const fpx = fs + 'px';
+    if (sp.style.fontSize !== fpx) sp.style.fontSize = fpx;
   }
 
-  const w = els.stage.clientWidth || innerWidth;
-  if (S.style.tr === 'fade') {
-    els.ch0.style.transform = 'translate3d(0,0,0)';
-    els.ch1.style.transform = 'translate3d(0,0,0)';
+  if (st.tr === 'fade') {
+    ensureSpans(els.rowB, per);
+    for (let j = 0; j < per; j++) {
+      const sp = els.rowB.children[j];
+      const ch = chars[mod(start + 1 + j, L)];
+      if (sp.textContent !== ch) sp.textContent = ch;
+      const wpx = cellW + 'px';
+      if (sp.style.width !== wpx) sp.style.width = wpx;
+      const fpx = fs + 'px';
+      if (sp.style.fontSize !== fpx) sp.style.fontSize = fpx;
+    }
     const e = frac < 0.5 ? 0 : (frac - 0.5) * 2;
-    els.ch0.style.opacity = (1 - e).toFixed(3);
-    els.ch1.style.opacity = e.toFixed(3);
+    els.rowA.style.transform = 'translate3d(0,0,0)';
+    els.rowB.style.transform = 'translate3d(0,0,0)';
+    els.rowA.style.opacity = (1 - e).toFixed(3);
+    els.rowB.style.opacity = e.toFixed(3);
   } else {
-    els.ch0.style.opacity = '1';
-    els.ch1.style.opacity = '1';
-    els.ch0.style.transform = 'translate3d(' + (-frac * w).toFixed(1) + 'px,0,0)';
-    els.ch1.style.transform = 'translate3d(' + ((1 - frac) * w).toFixed(1) + 'px,0,0)';
+    els.rowA.style.opacity = '1';
+    els.rowB.style.opacity = '0';
+    els.rowA.style.transform = 'translate3d(' + (-frac * cellW).toFixed(1) + 'px,0,0)';
   }
+  lastRenderKey = 'on';
 }
 
 /* ---------- 主控实时预览 ---------- */
 const previewCells = [];
 let prevStyleKey = '';
+
 function buildPreview() {
-  for (let k = 0; k < 8; k++) {
-    const d = document.createElement('div');
-    d.className = 'pcell';
-    d.appendChild(document.createElement('span'));
-    els.preview.appendChild(d);
-    previewCells.push(d);
+  for (let i = 0; i < 8; i++) {
+    const cell = document.createElement('div');
+    cell.className = 'pcell';
+    const row = document.createElement('div');
+    row.className = 'prow';
+    cell.appendChild(row);
+    els.preview.appendChild(cell);
+    previewCells.push(cell);
   }
 }
 
-function applyPreviewStyle() {
-  const st = MST.style;
+function previewStyleSpan(sp, st) {
   const fam = FONTS[st.font] || FONTS['hei-b'];
-  for (const pc of previewCells) {
-    const h = pc.clientHeight;
-    if (!h) continue;
-    const s = pc.firstChild;
-    s.style.fontFamily = fam.f;
-    s.style.fontWeight = fam.w;
-    s.style.fontSize = Math.max(8, Math.round(h * st.scale)) + 'px';
-    s.style.color = st.fg;
-    s.style.textShadow = st.glow ? '0 0 3px ' + st.fg + ', 0 0 8px ' + hexToRgba(st.fg, 0.4) : 'none';
-    pc.style.background = st.bg;
+  sp.style.fontFamily = fam.f;
+  sp.style.fontWeight = fam.w;
+  sp.style.color = st.fg;
+  sp.style.textShadow = st.glow ? '0 0 .1em ' + st.fg + ', 0 0 .3em ' + hexToRgba(st.fg, 0.4) : 'none';
+}
+
+function ensurePreviewSpans(row, n, st) {
+  while (row.children.length < n) {
+    const sp = document.createElement('span');
+    previewStyleSpan(sp, st);
+    row.appendChild(sp);
   }
+  while (row.children.length > n) row.removeChild(row.lastChild);
 }
 
 function renderPreview(elapsedMs) {
-  const key = previewCells.map((pc) => pc.clientHeight).join(',') + '|' +
-    [MST.style.font, MST.style.fg, MST.style.bg, MST.style.glow, MST.style.scale].join('|');
-  if (key !== prevStyleKey) { prevStyleKey = key; applyPreviewStyle(); }
+  if (!previewCells.length) return;
+  const cellW = previewCells[0].clientWidth;
+  const cellH = previewCells[0].clientHeight;
+  if (!cellW || !cellH) return;
+  const per = perChars;
+  const cw = cellW / per;
+  const st = MST.style;
+  const fs = Math.max(5, Math.round(Math.min(cw * st.scale, cellH * 0.94)));
+  const key = cellW + 'x' + cellH + '|' + per + '|' + fs + '|' +
+    [st.font, st.fg, st.bg, st.glow].join('|');
+
+  if (key !== prevStyleKey) {
+    prevStyleKey = key;
+    for (const cell of previewCells) {
+      cell.style.background = st.bg;
+      const row = cell.firstChild;
+      ensurePreviewSpans(row, per + 1, st);
+      for (let j = 0; j < row.children.length; j++) {
+        const sp = row.children[j];
+        sp.style.width = cw + 'px';
+        sp.style.fontSize = fs + 'px';
+        previewStyleSpan(sp, st);
+      }
+    }
+  }
 
   const L = chars.length;
-  if (!L) {
-    previewCells.forEach((pc) => { pc.firstChild.textContent = ''; });
-    return;
-  }
+  if (!L) return;
   const p = elapsedMs / Math.max(120, MST.interval);
   const base = Math.floor(p);
   const frac = Math.max(0, Math.min(1, p - base));
-  previewCells.forEach((pc, k) => {
-    const span = pc.firstChild;
-    const ch = chars[((base + k) % L + L) % L];
-    if (span.textContent !== ch) span.textContent = ch;
-    span.style.transform = 'translate3d(' + (-frac * pc.clientWidth).toFixed(1) + 'px,0,0)';
-    span.style.opacity = '1';
-  });
+  for (let s = 0; s < previewCells.length; s++) {
+    const row = previewCells[s].firstChild;
+    const start = base + s * per;
+    for (let j = 0; j < row.children.length; j++) {
+      const sp = row.children[j];
+      const ch = chars[mod(start + j, L)];
+      if (sp.textContent !== ch) sp.textContent = ch;
+    }
+    row.style.transform = 'translate3d(' + (-frac * cw).toFixed(1) + 'px,0,0)';
+  }
 }
 
 /* =========================================================
@@ -1354,6 +1471,7 @@ function syncMasterView() {
   if (mode !== 'ctrl') return;
   S = publicState();
   chars = splitChars(MST.text);
+  perChars = MST.per;
   applyStyle();
   reflectCtrl();
   renderDevices();
@@ -1366,6 +1484,7 @@ function reflectCtrl() {
   els.speedVal.textContent = fmtSpeed(MST.interval);
   if (document.activeElement !== els.scale) els.scale.value = Math.round(MST.style.scale * 100);
   els.scaleVal.textContent = Math.round(MST.style.scale * 100) + '%';
+  els.perSel.value = String(MST.per);
   els.fontSel.value = MST.style.font;
   els.trSel.value = MST.style.tr;
   els.fg.value = MST.style.fg;
@@ -1410,7 +1529,7 @@ function refreshJoinInfo() {
     els.qrBox.innerHTML = '';
     return;
   }
-  joinUrl = origin + location.pathname + '?mode=disp&room=' + room;
+  joinUrl = origin + location.pathname + '?mode=disp&room=' + room + '&b=' + activeBroker;
   els.linkBox.textContent = '加入链接：' + joinUrl;
   drawQR(joinUrl);
 }
@@ -1430,6 +1549,7 @@ els.scale.addEventListener('input', () => {
   applyControl({ op: 'scale', value: (+els.scale.value) / 100 });
 });
 els.fontSel.addEventListener('change', () => applyControl({ op: 'font', value: els.fontSel.value }));
+els.perSel.addEventListener('change', () => applyControl({ op: 'per', value: +els.perSel.value }));
 els.trSel.addEventListener('change', () => applyControl({ op: 'tr', value: els.trSel.value }));
 els.fg.addEventListener('input', () => applyControl({ op: 'fg', value: els.fg.value }));
 els.bg.addEventListener('input', () => applyControl({ op: 'bg', value: els.bg.value }));
@@ -1744,7 +1864,7 @@ async function start() {
 window.__led = function () {
   return {
     mode: mode, room: room, myId: myId, netReady: netReady, broker: curBroker,
-    slot: slotIndex(), joined: joined, reslotPending: reslotPending,
+    slot: slotIndex(), joined: joined, reslotPending: reslotPending, per: perChars,
     clockReady: clockReady, rtt: bestRtt, offset: clockOffset, tweak: tweakMs,
     elapsed: Math.round(elapsedNow()),
     raw: Math.round(targetElapsed()),
@@ -1753,11 +1873,16 @@ window.__led = function () {
     stateSid: stateSid,
     text: S ? S.text : null, chars: chars.length,
     slots: S ? S.slots.slice() : [], playing: S ? S.playing : null,
+    connectedCount: connectCount,
+    disconnectCount: disconnectCount,
+    brokerIndex: activeBroker,
+
     deviceCount: MST.devices.size,
   };
 };
 window.__led.tick = function () { frame(); return true; };   // 测试用：强制补一帧
 window.__led.status = function () { updateStatusPill(); return els.dispStatus.textContent; };
+window.__led.reconnect = function () { reconnectNow(); return true; };
 
 start();
 })();
