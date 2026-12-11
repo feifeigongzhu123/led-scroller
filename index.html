@@ -7,6 +7,8 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#000000">
+<meta name="author" content="feifeigongzhu123">
+<meta name="version" content="1.1.0">
 <title>多屏跑马灯 · 多手机联动</title>
 <script>
 /* 依赖按 CDN 顺序串行加载；任一成功即可，全部失败才报错。
@@ -135,6 +137,8 @@ window.__loadScript = function (urls, timeoutMs) {
     letter-spacing: 4px;
   }
   #netLine { color: #6b7078; font-size: 12px; min-height: 18px; }
+  #brandLine { color: #4b5058; font-size: 11.5px; margin-top: 8px; letter-spacing: .3px; }
+  #brandFoot { text-align: center; color: #4b5058; font-size: 11.5px; margin: 4px 0 12px; letter-spacing: .3px; }
 
   /* ---------- 主控面板 ---------- */
   #ctrlUI {
@@ -268,6 +272,7 @@ window.__loadScript = function (urls, timeoutMs) {
       <button class="btn primary" id="btnJoin">加入</button>
     </div>
     <div id="netLine">选择身份后开始 · 无需安装</div>
+    <div id="brandLine">多屏跑马灯 v1.1.0 · 作者 feifeigongzhu123</div>
   </div>
 
   <!-- ========== 主控面板 ========== -->
@@ -386,6 +391,8 @@ window.__loadScript = function (urls, timeoutMs) {
         </ul>
       </details>
     </div>
+
+    <div id="brandFoot">多屏跑马灯 v1.1.0 · 作者 feifeigongzhu123</div>
   </div>
 
   <button id="gearBtn">⚙</button>
@@ -412,6 +419,9 @@ const els = {};
  'txt', 'playBtn', 'restartBtn', 'speed', 'speedVal', 'trSel', 'fontSel', 'perSel', 'scale', 'scaleVal',
  'themes', 'fg', 'bg', 'glow', 'devList', 'reslotBtn', 'ctrlAlso', 'preview', 'gearBtn',
  'hidePanelBtn', 'clashBanner', 'toast'].forEach((id) => { els[id] = $(id); });
+
+const APP_VERSION = '1.1.0';
+const APP_AUTHOR = 'feifeigongzhu123';
 
 const FONTS = {
   'hei-b': { f: '"PingFang SC","Microsoft YaHei","Noto Sans SC","Source Han Sans SC",system-ui,sans-serif', w: 900 },
@@ -1863,6 +1873,7 @@ async function start() {
 /* 调试/自动化观测点（不参与界面） */
 window.__led = function () {
   return {
+    version: APP_VERSION, author: APP_AUTHOR,
     mode: mode, room: room, myId: myId, netReady: netReady, broker: curBroker,
     slot: slotIndex(), joined: joined, reslotPending: reslotPending, per: perChars,
     clockReady: clockReady, rtt: bestRtt, offset: clockOffset, tweak: tweakMs,

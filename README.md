@@ -5,6 +5,8 @@
 
 **无需电脑、无需注册、无需服务器**，手机只要能上网即可，不必连同一个 Wi-Fi。
 
+> 版本 **1.1.0** · 作者 **feifeigongzhu123** · © 2026
+
 > 在线体验：<https://feifeigongzhu123.github.io/led-scroller/>
 > 手机打开 → 一台点「主控」→ 其他手机扫码或输入 6 位房间号 → 按摆放顺序点屏幕全屏。
 
@@ -114,6 +116,12 @@ led-scroller/
 - [mqtt.js](https://github.com/mqttjs/MQTT.js)（MIT）— 运行时从 CDN 加载
 - [qrcode](https://github.com/soldair/node-qrcode) / [qrcodejs](https://github.com/davidshimjs/qrcodejs)（MIT）— 二维码
 - 公共代理：[EMQX](https://www.emqx.com/)、[HiveMQ](https://www.hivemq.com/)、[Eclipse Mosquitto](https://mosquitto.org/)
+
+## 版本与作者
+
+- 作者：**feifeigongzhu123**
+- 当前版本：**1.1.0**（见 `VERSION`、`CHANGELOG.md`）
+- 版权：© 2026 feifeigongzhu123
 
 ## 许可
 
