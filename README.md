@@ -123,7 +123,8 @@ led-scroller/
 - 当前版本：**1.1.0**（见 `VERSION`、`CHANGELOG.md`）
 - 版权：© 2026 安得半日闲
 
-## 许可
+## 版权与许可
 
-本仓库暂未添加开源许可证，默认保留所有权利。如果希望他人可自由使用、修改与分发，
-建议补充 `LICENSE`（例如 MIT）。
+- 版权：© 2026 安得半日闲，保留所有权利。详见 [COPYRIGHT.md](COPYRIGHT.md)。
+- 第三方库与公共服务的许可/条款：见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+- 本仓库未添加开源许可证；如需允许他人自由使用，可补充 `LICENSE`（例如 MIT）。
